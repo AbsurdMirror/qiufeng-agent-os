@@ -1,8 +1,9 @@
 from dataclasses import dataclass
-from typing import Any, Mapping
+from collections.abc import Mapping
 
 from src.channel_gateway.channels.feishu.text_event_parser import TextEventParserFactory
 from src.domain.events import UniversalEvent
+from src.domain.types import Serializable
 
 
 @dataclass(frozen=True)
@@ -16,7 +17,7 @@ class FeishuWebhookResult:
     event: UniversalEvent | None
 
 
-def receive_feishu_webhook(payload: Mapping[str, Any]) -> FeishuWebhookResult:
+def receive_feishu_webhook(payload: Mapping[str, Serializable]) -> FeishuWebhookResult:
     """
     处理飞书 Webhook 推送的顶级入口。
     

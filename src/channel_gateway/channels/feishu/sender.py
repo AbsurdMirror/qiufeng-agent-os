@@ -1,13 +1,14 @@
 import json
-import logging
 import time
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 import httpx
 
 from src.domain.responses import ReplyText, FeishuReplyCard
 from src.domain.events import UniversalEvent
+from src.domain.types import strict_get
+from src.observability_hub.exports import ObservabilityHubExports
 
 # ============================================================
 # 渠道适配层 —— 飞书异步消息发送器 (Feishu Async Message Sender)
@@ -19,8 +20,6 @@ from src.domain.events import UniversalEvent
 #   完全采用 httpx.AsyncClient 进行非阻塞的异步网络请求，并内置了
 #   对 tenant_access_token 的拉取与 TTL 缓存机制。
 # ============================================================
-
-logger = logging.getLogger(__name__)
 
 class FeishuAsyncSender:
     """
@@ -34,25 +33,29 @@ class FeishuAsyncSender:
         app_id (str): 飞书自建应用的 App ID
         app_secret (str): 飞书自建应用的 App Secret
         mock_mode (bool): 如果为 True，则不发送真实网络请求，仅打印日志（方便测试）。
+        observability (ObservabilityHubExports): 监控与治理中心导出接口。
     """
 
-    def __init__(self, app_id: str = "", app_secret: str = "", mock_mode: bool = False):
-        self.app_id = app_id
-        self.app_secret = app_secret
-        self.mock_mode = mock_mode
+    def __init__(self, app_id: str = "", app_secret: str = "", mock_mode: bool = False, observability: ObservabilityHubExports | None = None):
+        self.app_id: str = app_id
+        self.app_secret: str = app_secret
+        self.mock_mode: bool = mock_mode
+        self._observability: ObservabilityHubExports | None = observability
         
         # httpx 异步客户端生命周期管理，复用连接池以提高并发性能
-        self._client = httpx.AsyncClient(timeout=10.0)
+        self._client: httpx.AsyncClient = httpx.AsyncClient(timeout=10.0)
         
         # Token 缓存相关
         self._tenant_access_token: str | None = None
         self._token_expire_time: float = 0.0
 
         if self.mock_mode:
-            logger.info("FeishuAsyncSender initialized in mock mode.")
+            if self._observability:
+                self._observability.record("system", "FeishuAsyncSender initialized in mock mode.", "INFO")
         else:
             if not self.app_id or not self.app_secret:
-                logger.warning("FeishuAsyncSender initialized without app_id or app_secret! Network calls will fail.")
+                if self._observability:
+                    self._observability.record("system", "FeishuAsyncSender initialized without app_id or app_secret! Network calls will fail.", "WARNING")
 
     async def _get_tenant_access_token(self) -> str:
         """
@@ -70,27 +73,31 @@ class FeishuAsyncSender:
         
         try:
             response = await self._client.post(url, json=payload)
-            response.raise_for_status()
-            data = response.json()
+            _ = response.raise_for_status()
+            data = cast(dict[str, object], response.json())
+            assert isinstance(data, dict)
             
-            if data.get("code") != 0:
-                raise RuntimeError(f"Feishu Auth API Error: {data.get('msg')}")
-                
-            self._tenant_access_token = data.get("tenant_access_token")
+            if strict_get(data, "code", int) != 0:
+                raise RuntimeError(f"Feishu Auth API Error: {strict_get(data, 'msg', str)}")
+            
+            self._tenant_access_token = strict_get(data, "tenant_access_token", str)
+
             # 飞书通常返回 expire=7200 (秒)。为了安全起见，我们提前 5 分钟 (300 秒) 让其过期刷新
-            expire_seconds = data.get("expire", 7200)
+            expire_seconds = strict_get(data, "expire", int)
             self._token_expire_time = time.time() + expire_seconds - 300
             
             return self._tenant_access_token
             
         except httpx.RequestError as e:
-            logger.error(f"Network error while fetching Feishu tenant token: {e}")
+            if self._observability:
+                self._observability.record("system", f"Network error while fetching Feishu tenant token: {e}", "ERROR")
             raise
         except Exception as e:
-            logger.error(f"Failed to fetch Feishu tenant token: {e}")
+            if self._observability:
+                self._observability.record("system", f"Failed to fetch Feishu tenant token: {e}", "ERROR")
             raise
 
-    async def send_text_reply(self, reply: ReplyText, target_event: UniversalEvent) -> dict[str, Any]:
+    async def send_text_reply(self, reply: ReplyText, target_event: UniversalEvent) -> bool:
         """
         向飞书投递纯文本回复消息（异步）。
         """
@@ -115,8 +122,9 @@ class FeishuAsyncSender:
         # 这里的切片方案保证了大模型在输出超长推理过程或巨型代码块时，
         # 用户依然能像看连载小说一样完整接收所有信息，而不是静默丢失。
         chunks = [full_content[i:i+max_chunk_size] for i in range(0, len(full_content), max_chunk_size)]
+        if len(chunks) == 0:
+            return True
         
-        last_result = None
         for i, chunk in enumerate(chunks):
             # 只有第一个 chunk 保留 reply_to 关系，后续的 chunk 直接发
             # 保证群聊回复时，只有第一段会显示"回复某某的某条消息"，后续段落作为普通新消息追加
@@ -133,8 +141,12 @@ class FeishuAsyncSender:
                 payload["reply_to"] = current_reply_to
     
             if self.mock_mode:
-                logger.info(f"[MOCK FEISHU SEND] type={receive_id_type} Chunk {i+1}/{len(chunks)} Payload: {payload}")
-                last_result = {"status": "success", "mock": True, "payload": payload}
+                if self._observability:
+                    self._observability.record(
+                        target_event.event_id,
+                        f"[MOCK FEISHU SEND] type={receive_id_type} Chunk {i+1}/{len(chunks)} Payload: {payload}",
+                        "INFO"
+                    )
                 continue
     
             # 3. 真实发送模式
@@ -147,26 +159,40 @@ class FeishuAsyncSender:
                 url = f"https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={receive_id_type}"
                 
                 response = await self._client.post(url, headers=headers, json=payload)
-                response.raise_for_status()
-                data = response.json()
+                _ = response.raise_for_status()
+                data = cast(dict[str, object], response.json())
+                assert isinstance(data, dict)
                 
-                if data.get("code") != 0:
-                    logger.error(f"Feishu Send Message API returned error on chunk {i+1}: {data}")
+                if strict_get(data, "code", int) != 0:
+                    if self._observability:
+                        self._observability.record(
+                            target_event.event_id,
+                            f"Feishu Send Message API returned error on chunk {i+1}: {data}",
+                            "ERROR"
+                        )
                     # 如果某一块发送失败，直接中断并返回错误
-                    return {"status": "failed", "error": data, "chunk_index": i}
-                    
-                last_result = {"status": "success", "data": data.get("data")}
+                    return False
                 
             except httpx.RequestError as e:
-                logger.error(f"Network error while sending message chunk {i+1} to Feishu: {e}")
-                return {"status": "failed", "error": str(e), "chunk_index": i}
+                if self._observability:
+                    self._observability.record(
+                        target_event.event_id,
+                        f"Network error while sending message chunk {i+1} to Feishu: {e}",
+                        "ERROR"
+                    )
+                return False
             except Exception as e:
-                logger.error(f"Failed to send message chunk {i+1} to Feishu: {e}")
-                return {"status": "failed", "error": str(e), "chunk_index": i}
+                if self._observability:
+                    self._observability.record(
+                        target_event.event_id,
+                        f"Failed to send message chunk {i+1} to Feishu: {e}",
+                        "ERROR"
+                    )
+                return False
                 
-        return last_result or {"status": "failed", "error": "Empty message chunks"}
+        return True
 
-    async def send_feishu_card_reply(self, reply: FeishuReplyCard, target_event: UniversalEvent) -> dict[str, Any]:
+    async def send_feishu_card_reply(self, reply: FeishuReplyCard, target_event: UniversalEvent) -> bool:
         """
         向飞书投递消息卡片（异步）。
         对应规格 GW-P0-09 以及飞书卡片模板发送流程。
@@ -199,8 +225,13 @@ class FeishuAsyncSender:
             payload["reply_to"] = target_event.message_id
 
         if self.mock_mode:
-            logger.info(f"[MOCK FEISHU CARD SEND] type={receive_id_type} Template={reply.template_id} Payload: {payload}")
-            return {"status": "success", "mock": True, "payload": payload}
+            if self._observability:
+                self._observability.record(
+                    target_event.event_id,
+                    f"[MOCK FEISHU CARD SEND] type={receive_id_type} Template={reply.template_id} Payload: {payload}",
+                    "INFO"
+                )
+            return True
 
         # 3. 真实发送模式
         try:
@@ -212,21 +243,37 @@ class FeishuAsyncSender:
             url = f"https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type={receive_id_type}"
             
             response = await self._client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
-            data = response.json()
+            _ = response.raise_for_status()
+            data = cast(dict[str, object], response.json())
+            assert isinstance(data, dict)
             
             if data.get("code") != 0:
-                logger.error(f"Feishu Send Card API returned error: {data}")
-                return {"status": "failed", "error": data}
+                if self._observability:
+                    self._observability.record(
+                        target_event.event_id,
+                        f"Feishu Send Card API returned error: {data}",
+                        "ERROR"
+                    )
+                return False
                 
-            return {"status": "success", "data": data.get("data")}
+            return True
             
         except httpx.RequestError as e:
-            logger.error(f"Network error while sending card to Feishu: {e}")
-            return {"status": "failed", "error": str(e)}
+            if self._observability:
+                self._observability.record(
+                    target_event.event_id,
+                    f"Network error while sending card to Feishu: {e}",
+                    "ERROR"
+                )
+            return False
         except Exception as e:
-            logger.error(f"Failed to send card to Feishu: {e}")
-            return {"status": "failed", "error": str(e)}
+            if self._observability:
+                self._observability.record(
+                    target_event.event_id,
+                    f"Failed to send card to Feishu: {e}",
+                    "ERROR"
+                )
+            return False
 
     async def download_image(self, message_id: str, file_key: str) -> str:
         """
@@ -239,7 +286,12 @@ class FeishuAsyncSender:
         file_path = temp_dir / f"{file_key}.jpg"
         
         if self.mock_mode:
-            logger.info(f"[MOCK FEISHU DOWNLOAD] message_id={message_id}, file_key={file_key} -> {file_path}")
+            if self._observability:
+                self._observability.record(
+                    message_id,
+                    f"[MOCK FEISHU DOWNLOAD] message_id={message_id}, file_key={file_key} -> {file_path}",
+                    "INFO"
+                )
             # 创建一个虚假的空文件用于测试
             file_path.touch()
             return str(file_path.absolute())
@@ -254,16 +306,26 @@ class FeishuAsyncSender:
             url = f"https://open.feishu.cn/open-apis/im/v1/messages/{message_id}/resources/{file_key}?type=image"
             
             async with self._client.stream("GET", url, headers=headers) as response:
-                response.raise_for_status()
+                _ = response.raise_for_status()
                 with open(file_path, "wb") as f:
                     async for chunk in response.aiter_bytes():
-                        f.write(chunk)
+                        _ = f.write(chunk)
             
-            logger.info(f"Successfully downloaded image {file_key} from message {message_id} to {file_path}")
+            if self._observability:
+                self._observability.record(
+                    message_id,
+                    f"Successfully downloaded image {file_key} from message {message_id} to {file_path}",
+                    "INFO"
+                )
             return str(file_path.absolute())
             
         except Exception as e:
-            logger.error(f"Failed to download image {file_key} from message {message_id} in Feishu: {e}")
+            if self._observability:
+                self._observability.record(
+                    message_id,
+                    f"Failed to download image {file_key} from message {message_id} in Feishu: {e}",
+                    "ERROR"
+                )
             raise RuntimeError(f"图片下载失败: {e}")
 
     async def aclose(self):

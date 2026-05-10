@@ -1,8 +1,10 @@
 from collections.abc import Mapping
 import json
-from typing import Any, Protocol
+from typing import Protocol, cast
+import lark_oapi as lark # pyright: ignore[reportMissingTypeStubs]
 
 from src.domain.events import UniversalEvent, UniversalEventContent
+from src.domain.types import Serializable
 
 
 class TextEventParser(Protocol):
@@ -10,7 +12,7 @@ class TextEventParser(Protocol):
     事件解析器接口协议 (Duck Typing)。
     所有的渠道事件解析器都必须实现 parse 方法，将原始字典载荷转换为 UniversalEvent。
     """
-    def parse(self, payload: Mapping[str, Any]) -> UniversalEvent: ...
+    def parse(self, payload: object) -> UniversalEvent: ...
 
 
 class FeishuWebhookTextEventParser:
@@ -19,8 +21,8 @@ class FeishuWebhookTextEventParser:
     负责将 Webhook POST 推送过来的 JSON payload 层层解包并构建出标准的 UniversalEvent。
     此解析器包含副作用：会在执行解析期间依赖 session_context_controller 完成消息去重校验。
     """
-    def parse(self, payload: Mapping[str, Any]) -> UniversalEvent:
-        # Webhook 模式下，事件被包裹在 header 和 event 中
+    def parse(self, payload: object) -> UniversalEvent:
+        payload = cast(Mapping[str, Serializable], payload)
         header = _require_mapping(payload, "header")
         event = _require_mapping(payload, "event")
         message = _require_mapping(event, "message")
@@ -71,22 +73,41 @@ class FeishuLongConnectionTextEventParser:
     飞书 WebSocket 长连接模式的事件解析策略。
     负责将长连接下发的不带有外层 wrapper 的 JSON payload 直接解析并构建出标准的 UniversalEvent。
     """
-    def parse(self, payload: Mapping[str, Any]) -> UniversalEvent:
-        # 长连接模式下，事件没有外层的 schema 包装，直接暴露 header 和 event
-        header = _require_mapping(payload, "header")
-        event = _require_mapping(payload, "event")
-        message = _require_mapping(event, "message")
-        sender = _require_mapping(event, "sender")
-        sender_id = _require_mapping(sender, "sender_id")
+    def parse(self, payload: object) -> UniversalEvent:
+        assert isinstance(payload, lark.im.v1.P2ImMessageReceiveV1)
 
-        event_type = _require_str(header, "event_type")
-        if event_type != "im.message.receive_v1":
-            raise ValueError("unsupported_event_type")
+        if payload.header is None:
+            raise ValueError("missing_header")
+        
+        if payload.header.event_id is None:
+            import secrets
+            event_id = secrets.token_urlsafe(32)
+        else:
+            event_id = payload.header.event_id
+        
+        if payload.event is None:
+            raise ValueError("missing_event")
+        
+        if payload.event.sender is None:
+            raise ValueError("missing_sender")
+        
+        if payload.event.sender.sender_id is None:
+            raise ValueError("missing_sender_id")
+        
+        if payload.event.sender.sender_id.user_id is None:
+            raise ValueError("missing_user_id")
+        
+        if payload.event.message is None:
+            raise ValueError("missing_message")
+        
+        if payload.event.message.message_id is None:
+            raise ValueError("missing_message_id")
 
-        message_type = _require_str(message, "message_type")
-
-        content = _require_str(message, "content")
-        content_payload = _load_json_dict(content)
+        if payload.event.message.content is None:
+            raise ValueError("missing_content")
+        content_payload = _load_json_dict(payload.event.message.content)
+        
+        message_type = payload.event.message.message_type
         
         if message_type == "text":
             text = content_payload.get("text")
@@ -101,25 +122,18 @@ class FeishuLongConnectionTextEventParser:
         else:
             raise ValueError(f"unsupported_message_type: {message_type}")
 
-        timestamp = _parse_timestamp(_require_str(header, "create_time"))
-        user_id = _extract_user_id(sender_id)
-        chat_id = _optional_str(message, "chat_id")
-        
-        message_id = _require_str(message, "message_id")
-
         return UniversalEvent(
-            event_id=_require_str(header, "event_id"),
-            timestamp=timestamp,
+            event_id=event_id,
+            timestamp=int(0 if payload.header.create_time is None else payload.header.create_time),
             platform_type="feishu",
-            user_id=user_id,
-            group_id=chat_id,
-            room_id=chat_id,
-            message_id=message_id,
+            user_id=payload.event.sender.sender_id.user_id,
+            group_id=payload.event.message.chat_id,
+            room_id=payload.event.message.chat_id,
+            message_id=payload.event.message.message_id,
             contents=contents,
-            raw_event=dict(payload),
+            raw_event={"payload": payload},
             logical_uid=None  # 将由上层网关填充
         )
-
 
 class TextEventParserFactory:
     """
@@ -153,21 +167,21 @@ class TextEventParserFactory:
         return parser
 
 
-def _require_mapping(value: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+def _require_mapping(value: Mapping[str, Serializable], key: str) -> Mapping[str, Serializable]:
     nested = value.get(key)
     if not isinstance(nested, Mapping):
         raise ValueError(f"missing_{key}")
     return nested
 
 
-def _require_str(value: Mapping[str, Any], key: str) -> str:
+def _require_str(value: Mapping[str, Serializable], key: str) -> str:
     item = value.get(key)
     if not isinstance(item, str) or not item:
         raise ValueError(f"missing_{key}")
     return item
 
 
-def _optional_str(value: Mapping[str, Any], key: str) -> str | None:
+def _optional_str(value: Mapping[str, Serializable], key: str) -> str | None:
     item = value.get(key)
     if item is None:
         return None
@@ -183,18 +197,15 @@ def _parse_timestamp(value: str) -> int:
         raise ValueError("invalid_timestamp") from error
 
 
-def _extract_user_id(sender_id: Mapping[str, Any]) -> str:
+def _extract_user_id(sender_id: Mapping[str, Serializable]) -> str:
     user_id = sender_id.get("open_id")
     if not isinstance(user_id, str) or not user_id:
         raise ValueError("missing_user_id")
     return user_id
 
 
-def _load_json_dict(value: str) -> dict[str, Any]:
+def _load_json_dict(value: str) -> dict[str, Serializable]:
     try:
-        parsed = json.loads(value)
+        return cast(dict[str, Serializable], json.loads(value))
     except json.JSONDecodeError as error:
         raise ValueError("invalid_message_content") from error
-    if not isinstance(parsed, dict):
-        raise ValueError("invalid_message_content")
-    return parsed

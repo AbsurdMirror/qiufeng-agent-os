@@ -1,6 +1,6 @@
-from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Callable
+import lark_oapi as lark # pyright: ignore[reportMissingTypeStubs]
 
 from src.channel_gateway.channels.feishu.text_event_parser import TextEventParserFactory
 from src.domain.events import UniversalEvent
@@ -19,7 +19,7 @@ class FeishuLongConnectionRuntime:
     error: str | None
 
 
-def parse_feishu_long_connection_event(payload: Mapping[str, Any]) -> UniversalEvent:
+def parse_feishu_long_connection_event(payload: lark.im.v1.P2ImMessageReceiveV1) -> UniversalEvent:
     """
     解析飞书 WebSocket 长连接推送的事件 JSON。
     
@@ -41,18 +41,11 @@ def run_feishu_long_connection(
     底层强依赖飞书官方的 `lark_oapi` 库。通过事件调度器 (EventDispatcher)
     注册消息接收回调，当收到消息时，通过工厂解析并抛给上层传入的 `on_text_event` 处理器。
     """
-    try:
-        import lark_oapi as lark
-    except ImportError as error:
-        raise RuntimeError("missing_lark_oapi_dependency") from error
-
-    def _event_handler(data: Any) -> None:
+    def _event_handler(payload: lark.im.v1.P2ImMessageReceiveV1) -> None:
         """
         桥接函数：将 lark_oapi 的内部事件对象转换为字典，
         然后使用解析工厂统一解析，并触发上层回调。
         """
-        payload = _to_mapping(data)
-
         if observability:
             # 在渠道最边缘记录原始事件进入
             # 注意：此时还没有 TraceID，我们生成一个临时的或记录无 ID 的原始日志
@@ -117,44 +110,3 @@ def initialize_feishu_long_connection() -> FeishuLongConnectionRuntime:
         mode="websocket",
         error=None,
     )
-
-
-def _to_mapping(data: Any) -> dict[str, Any]:
-    """
-    兼容性辅助函数：将各种形式的数据（字典、Pydantic 模型、普通对象）
-    安全地转换为 dict 格式，以供后续按 Key 提取解析。
-    这对于将第三方库不透明的内部对象剥离出纯数据非常有效。
-    """
-    if isinstance(data, Mapping):
-        return dict(data)
-    model_dump = getattr(data, "model_dump", None)
-    if callable(model_dump):
-        dumped = model_dump()
-        if isinstance(dumped, Mapping):
-            return dict(dumped)
-    dict_method = getattr(data, "dict", None)
-    if callable(dict_method):
-        dumped = dict_method()
-        if isinstance(dumped, Mapping):
-            return dict(dumped)
-    as_dict = _to_plain_dict(data)
-    if isinstance(as_dict, Mapping):
-        return dict(as_dict)
-    raise ValueError("unable_to_convert_event_to_mapping")
-
-
-def _to_plain_dict(data: Any) -> Any:
-    """递归地将任意对象转换为普通字典，忽略私有属性"""
-    if isinstance(data, Mapping):
-        return {str(k): _to_plain_dict(v) for k, v in data.items()}
-    if isinstance(data, list):
-        return [_to_plain_dict(v) for v in data]
-    if isinstance(data, tuple):
-        return tuple(_to_plain_dict(v) for v in data)
-    if hasattr(data, "__dict__"):
-        return {
-            key: _to_plain_dict(value)
-            for key, value in vars(data).items()
-            if not key.startswith("_")
-        }
-    return data
