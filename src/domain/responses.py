@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable, Any
+from typing import Protocol, runtime_checkable
 
 # ============================================================
 # 渠道适配层 —— 响应原语 (Channel Gateway Response Primitives)
@@ -68,12 +68,11 @@ class FeishuReplyCard:
 
     Attributes:
         template_id (str): 飞书卡片搭建工具生成的卡片 ID (ct_xxx)。
-        template_variable (dict[str, Any]): 对应模板中定义的变量数据。
+        template_variable (dict[str, object]): 对应模板中定义的变量数据。
     """
     template_id: str
-    template_variable: dict[str, Any]
+    template_variable: dict[str, object]
 
     def __post_init__(self):
         if not self.template_id:
             raise ValueError("FeishuReplyCard template_id cannot be empty.")
-

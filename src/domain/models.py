@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 import json
-from typing import Literal, TypeAlias
+from typing import Literal, TypeAlias, cast
 
 from pydantic import BaseModel
 
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest
+from src.domain.types import Serializable
 
 
 ModelMessageRole: TypeAlias = Literal["system", "user", "assistant", "tool"]
@@ -19,14 +20,27 @@ class ToolCallFunction:
     name: str
     arguments: str
 
+    def serialize(self) -> Serializable:
+        return {
+            "name": self.name,
+            "arguments": self.arguments,
+        }
+    
+    @classmethod
+    def deserialize(cls, data: Serializable) -> "ToolCallFunction":
+        assert isinstance(data, Mapping)
+        return cls(
+            name=cast(str, data.get("name")),
+            arguments=cast(str, data.get("arguments")),
+        )
 
 @dataclass(frozen=True)
 class ToolInvocation:
-    id: str | None
+    id: str
     function: ToolCallFunction
     type: Literal["function"] = "function"
 
-    def to_dict(self) -> dict[str, object]:
+    def serialize(self) -> Serializable:
         return {
             "id": self.id,
             "type": self.type,
@@ -36,9 +50,19 @@ class ToolInvocation:
             },
         }
 
+    @classmethod
+    def deserialize(cls, data: Serializable) -> "ToolInvocation":
+        assert isinstance(data, Mapping)
+        return cls(
+            id=cast(str, data.get("id")),
+            type=cast(Literal["function"], data.get("type")),
+            function=ToolCallFunction.deserialize(data.get("function"))
+        )
+
+
     def to_str(self) -> str:
         """将 ToolInvocation 转换为字符串表示"""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        return json.dumps(self.serialize(), ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -91,9 +115,9 @@ class ModelMessage:
     content: str | None
     tool_calls: tuple[ToolInvocation, ...] = ()
     tool_call_id: str | None = None
-    name: str | None = None
-    structured_content: Mapping[str, object] | None = None
-    metadata: dict[str, object] = field(default_factory=dict)
+    tool_name: str | None = None
+    tool_call_out: Serializable | None = None
+    metadata: dict[str, Serializable] = field(default_factory=dict)
 
     @property
     def has_tool_calls(self) -> bool:
@@ -103,25 +127,63 @@ class ModelMessage:
     def is_tool_message(self) -> bool:
         return self.role == "tool"
 
+    @classmethod
+    def tool_out_message(
+        cls,
+        tool_call: ParsedToolCall,
+        output: Serializable,
+    ) -> ModelMessage:
+        return ModelMessage(
+            role="tool",
+            content=json.dumps(output, ensure_ascii=False),
+            tool_call_id=tool_call.call_id,
+            tool_name=tool_call.tool_name,
+            tool_call_out=output,
+        )
+
+
+    def serialize(self) -> Serializable:
+        return {
+            "role": self.role,
+            "content":  "" if self.content is None else self.content,
+            "tool_calls": [call.serialize() for call in self.tool_calls],
+            "tool_call_id": "" if self.tool_call_id is None else self.tool_call_id,
+            "tool_name": self.tool_name,
+            "tool_call_out":  "" if self.tool_call_out is None else self.tool_call_out,
+            "metadata": self.metadata,
+        }
+    
+    @classmethod
+    def deserialize(cls, data: Serializable) -> ModelMessage:
+        assert isinstance(data, Mapping)
+        return cls(
+            role=cast(ModelMessageRole, data.get("role")),
+            content=cast(str, data.get("content")),
+            tool_calls=tuple(ToolInvocation.deserialize(call) for call in cast(list[Serializable], data.get("tool_calls"))),
+            tool_call_id=cast(str, data.get("tool_call_id")),
+            tool_name=cast(str, data.get("tool_name")),
+            tool_call_out= cast(Serializable, data.get("tool_call_out")),
+            metadata=cast(dict[str, Serializable], data.get("metadata")),
+        )
 
 @dataclass(frozen=True)
 class ModelToolResultMessage:
     """工具执行结果的一等领域模型。"""
 
     tool_call_id: str
-    name: str
+    tool_name: str
     content: str
-    structured_output: Mapping[str, object] | None = None
-    metadata: dict[str, object] = field(default_factory=dict)
+    tool_call_out: Serializable | None = None
+    metadata: dict[str, Serializable] = field(default_factory=dict)
 
     def to_model_message(self) -> ModelMessage:
         return ModelMessage(
             role="tool",
             content=self.content,
             tool_call_id=self.tool_call_id,
-            name=self.name,
-            structured_content=self.structured_output,
-            metadata=dict(self.metadata),
+            tool_name=self.tool_name,
+            tool_call_out=self.tool_call_out,
+            metadata=self.metadata,
         )
 
 

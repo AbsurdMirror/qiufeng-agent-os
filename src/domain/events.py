@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Any
 
 
 @dataclass(frozen=True)
@@ -38,7 +37,7 @@ class UniversalEvent:
         room_id (str | None): 所在房间 ID。
         message_id (str): 渠道方返回的原始消息 ID，用于会话回复与引用。
         contents (tuple[UniversalEventContent, ...]): 消息内容块元组，支持富文本/多模态内容组合。
-        raw_event (dict[str, Any]): 原始事件字典快照，用于 Debug 和兜底排查。
+        raw_event (dict[str, object]): 原始事件字典快照，用于 Debug 和兜底排查。
     """
     event_id: str
     timestamp: int
@@ -48,7 +47,7 @@ class UniversalEvent:
     room_id: str | None
     message_id: str
     contents: tuple[UniversalEventContent, ...]
-    raw_event: dict[str, Any]
+    raw_event: dict[str, object]
     logical_uid: str | None = None # 添加用于T4阶段身份映射的字段
 
     @property
@@ -64,4 +63,3 @@ class UniversalEvent:
             if content.type == "text":
                 return content.data
         return ""
-

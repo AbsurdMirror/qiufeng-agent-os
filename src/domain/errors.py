@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from traceback import extract_tb, format_exception
+from src.domain.models import ModelMessage
 
 
 class ModelResponseRepairableError(Exception):
@@ -12,10 +15,10 @@ class ModelResponseRepairableError(Exception):
         error_text: str,
     ) -> None:
         super().__init__(error_text)
-        self.reason_code = reason_code
-        self.target_label = target_label
-        self.invalid_output = invalid_output
-        self.error_text = error_text
+        self.reason_code: str = reason_code
+        self.target_label: str = target_label
+        self.invalid_output: str = invalid_output
+        self.error_text: str = error_text
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -44,8 +47,8 @@ class ModelTokenOverflowError(Exception):
 
     def __init__(self, message: str, *, budget: int, actual: int | None = None) -> None:
         super().__init__(message)
-        self.budget = budget
-        self.actual = actual
+        self.budget: int = budget
+        self.actual: int | None = actual
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any
+from pydantic import BaseModel
 
 
 @dataclass(frozen=True)
@@ -21,15 +21,15 @@ class CapabilityDescription:
     # 能力的详细描述，通常给大模型阅读，以便模型决定是否调用此能力
     description: str
     # 输入参数的 JSON Schema 描述，定义了调用该能力需要传入什么结构的数据
-    input_schema: dict[str, Any] = field(default_factory=dict)
+    input_schema: dict[str, object] = field(default_factory=dict)
     # 输出结果的 JSON Schema 描述，定义了调用该能力会返回什么结构的数据
-    output_schema: dict[str, Any] = field(default_factory=dict)
+    output_schema: dict[str, object] = field(default_factory=dict)
     # 动态生成的 Pydantic Model 类，用于运行时参数校验与对象转换
-    input_model: Any | None = None
+    input_model: type[BaseModel] | None = None
     # 动态生成的 Pydantic Model 类，用于返回值校验与归一化
-    output_model: Any | None = None
+    output_model: type[BaseModel] | None = None
     # 其他附加元数据，例如供应商信息 (provider) 或内部种类 (kind)
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -43,9 +43,9 @@ class CapabilityRequest:
     # 想要调用的目标能力的唯一标识符，必须与 CapabilityDescription 中的 id 对应
     capability_id: str
     # 实际调用时传递的参数载荷，其结构应当符合该能力的 input_schema
-    payload: dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, object] = field(default_factory=dict)
     # 调用时的附加元数据，可用于传递追踪ID、租户信息等上下文
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, object] = field(default_factory=dict)
     # 当能力执行需要用户审批时，携带用户已批准的票据 ID（用于灰名单放行与核销）
     ticket_id: str | None = None
 
@@ -62,11 +62,10 @@ class CapabilityResult:
     # 能力调用是否成功
     success: bool
     # 能力调用成功时的输出结果数据，结构应符合 output_schema
-    output: dict[str, Any] = field(default_factory=dict)
+    output: dict[str, object] = field(default_factory=dict)
     # 错误码，当 success 为 False 时存在
     error_code: str | None = None
     # 错误提示信息，当 success 为 False 时存在
     error_message: str | None = None
     # 结果的附加元数据，可包含执行耗时、消耗 Token 等信息
-    metadata: dict[str, Any] = field(default_factory=dict)
-
+    metadata: dict[str, object] = field(default_factory=dict)

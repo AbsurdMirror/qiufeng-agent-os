@@ -1,7 +1,7 @@
-from typing import Any, Callable, TypeVar
+from typing import Callable, TypeVar
 from src.domain.translators.schema_translator import SchemaTranslator
 
-F = TypeVar("F", bound=Callable[..., Any])
+F = TypeVar("F", bound=Callable[..., object])
 
 def qfaos_pytool(id: str, domain: str = "tool") -> Callable[[F], F]:
     """
