@@ -104,9 +104,9 @@ def initialize_feishu_long_connection() -> FeishuLongConnectionRuntime:
     探测飞书长连接依赖是否满足。
     此方法用于启动前置检查，避免在运行时抛出晦涩的包缺失错误。
     """
-    try:
-        import lark_oapi
-    except ImportError:
+    import importlib.util
+
+    if importlib.util.find_spec("lark_oapi") is None:
         return FeishuLongConnectionRuntime(
             initialized=False,
             mode="websocket",

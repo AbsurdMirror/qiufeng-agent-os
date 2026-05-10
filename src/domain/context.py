@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Literal, TypeAlias, Union, List, Dict
+from dataclasses import dataclass
+from typing import Literal, TypeAlias
 
 from src.domain.models import ModelMessage
 

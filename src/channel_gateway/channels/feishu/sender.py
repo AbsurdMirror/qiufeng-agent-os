@@ -1,13 +1,12 @@
 import json
 import logging
 import time
-import os
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from src.domain.responses import ReplyPrimitive, ReplyText, FeishuReplyCard
+from src.domain.responses import ReplyText, FeishuReplyCard
 from src.domain.events import UniversalEvent
 
 # ============================================================

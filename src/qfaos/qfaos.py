@@ -9,7 +9,6 @@ import multiprocessing as mp
 
 from src.channel_gateway.bootstrap import initialize as initialize_channel_gateway
 from src.channel_gateway.channels.feishu.long_connection import run_feishu_long_connection
-from src.domain.translators.schema_translator import SchemaTranslator
 from src.model_provider.contracts import InMemoryModelProviderClient
 from src.model_provider.providers.minimax import MiniMaxModelProviderClient
 from src.model_provider.routing.router import ModelRouter

@@ -1,7 +1,6 @@
 from collections.abc import Mapping
-from typing import Any
 
-from src.domain.context import ContextBlock, ContextBlockKind, SystemPromptPart, SystemPromptPartSource
+from src.domain.context import ContextBlock, SystemPromptPart
 from src.domain.errors import format_user_facing_error
 from src.domain.models import ModelMessage, ToolCallFunction, ToolInvocation
 

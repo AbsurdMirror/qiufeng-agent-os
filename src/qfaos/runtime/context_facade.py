@@ -12,7 +12,6 @@ from src.domain.capabilities import CapabilityDescription, CapabilityRequest, Ca
 from src.domain.translators.schema_translator import SchemaTranslator
 from src.domain.translators.model_interactions import (
     build_tool_result_message,
-    model_message_to_debug_dict,
 )
 from src.orchestration_engine.contracts import CapabilityHub
 from src.qfaos.config import QFAConfig

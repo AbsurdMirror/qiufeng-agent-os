@@ -1,6 +1,5 @@
 from typing import Any, Callable, TypeVar
 from src.domain.translators.schema_translator import SchemaTranslator
-from src.domain.capabilities import CapabilityDescription
 
 F = TypeVar("F", bound=Callable[..., Any])
 

@@ -1,5 +1,4 @@
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from src.domain.events import UniversalEvent
 from src.channel_gateway.exports import ChannelGatewayExports

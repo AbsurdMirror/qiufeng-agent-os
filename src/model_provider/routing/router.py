@@ -3,9 +3,7 @@ from typing import Annotated
 from pydantic import Field
 
 from src.domain.context import ContextBudget
-from src.domain.errors import build_error_report
 from src.domain.models import (
-    ModelMessage,
     ModelRequest,
     ModelResponse,
 )

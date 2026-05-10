@@ -4,7 +4,7 @@ from typing import Any, Annotated
 
 from pydantic import validate_call, Field
 
-from src.domain.capabilities import CapabilityDescription, CapabilityRequest, CapabilityResult
+from src.domain.capabilities import CapabilityRequest, CapabilityResult
 from src.domain.translators.schema_translator import SchemaTranslator
 
 

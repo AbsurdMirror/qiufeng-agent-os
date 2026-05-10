@@ -8,7 +8,6 @@ skill_hub.core —— Skill Hub 核心框架模块。
 """
 from .capability_hub import RegisteredCapabilityHub
 from ..contracts import PyTool, PyToolDefinition
-from src.domain.translators.schema_translator import SchemaTranslator
 
 __all__ = [
     "PyTool",

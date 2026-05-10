@@ -8,7 +8,6 @@ from .builtin_tools.browser_use import BrowserUsePyTool
 from .core.capability_hub import RegisteredCapabilityHub, register_pytools
 from .contracts import PyTool, PyToolDefinition
 from .exports import SkillHubExports
-from src.domain.translators.schema_translator import SchemaTranslator
 
 __all__ = [
     "BrowserUsePyTool",
