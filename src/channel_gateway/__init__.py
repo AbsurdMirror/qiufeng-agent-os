@@ -5,8 +5,6 @@ from .channels.feishu.text_event_parser import TextEventParserFactory as TextEve
 from src.domain.events import UniversalEvent as UniversalEvent, UniversalEventContent as UniversalEventContent
 from .exports import ChannelGatewayExports as ChannelGatewayExports
 from .channels.feishu.long_connection import (
-    FeishuLongConnectionRuntime as FeishuLongConnectionRuntime,
-    initialize_feishu_long_connection as initialize_feishu_long_connection,
     parse_feishu_long_connection_event as parse_feishu_long_connection_event,
     run_feishu_long_connection as run_feishu_long_connection,
 )

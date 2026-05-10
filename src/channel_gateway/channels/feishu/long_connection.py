@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from typing import Callable
 import lark_oapi as lark # pyright: ignore[reportMissingTypeStubs]
 
@@ -6,18 +5,6 @@ from src.channel_gateway.channels.feishu.text_event_parser import TextEventParse
 from src.domain.events import UniversalEvent
 from src.qfaos.config import QFAConfig
 from src.observability_hub.exports import ObservabilityHubExports
-
-
-@dataclass(frozen=True)
-class FeishuLongConnectionRuntime:
-    """
-    描述飞书长连接运行时状态的数据类。
-    用于在应用启动时，向外暴露底层的 lark_oapi SDK 是否已就绪。
-    """
-    initialized: bool
-    mode: str
-    error: str | None
-
 
 def parse_feishu_long_connection_event(payload: lark.im.v1.P2ImMessageReceiveV1) -> UniversalEvent:
     """
@@ -90,23 +77,3 @@ def run_feishu_long_connection(
         log_level=lark.LogLevel.INFO,
     )
     ws_client.start()
-
-
-def initialize_feishu_long_connection() -> FeishuLongConnectionRuntime:
-    """
-    探测飞书长连接依赖是否满足。
-    此方法用于启动前置检查，避免在运行时抛出晦涩的包缺失错误。
-    """
-    import importlib.util
-
-    if importlib.util.find_spec("lark_oapi") is None:
-        return FeishuLongConnectionRuntime(
-            initialized=False,
-            mode="websocket",
-            error="missing_lark_oapi_dependency",
-        )
-    return FeishuLongConnectionRuntime(
-        initialized=True,
-        mode="websocket",
-        error=None,
-    )

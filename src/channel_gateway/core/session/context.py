@@ -1,6 +1,5 @@
 import time
 import uuid
-from typing import Dict, Optional
 from threading import Lock
 
 class SessionContextController:
@@ -11,14 +10,14 @@ class SessionContextController:
     """
     def __init__(self, deduplication_window_ms: int = 5000):
         # 身份映射：存储物理平台ID到逻辑系统UUID的映射 (仅基于内存)
-        self._id_mapping: Dict[str, str] = {}
+        self._id_mapping: dict[str, str] = {}
         # 读写身份映射字典时使用的对象级互斥锁
-        self._id_lock = Lock()
+        self._id_lock: Lock = Lock()
 
         # 消息去重: 存储 message_id -> timestamp (ms)
-        self._processed_messages: Dict[str, int] = {}
-        self._msg_lock = Lock()
-        self._deduplication_window_ms = deduplication_window_ms
+        self._processed_messages: dict[str, int] = {}
+        self._msg_lock: Lock = Lock()
+        self._deduplication_window_ms: int = deduplication_window_ms
 
     def get_logical_uuid(self, platform_id: str) -> str:
         """
@@ -37,7 +36,7 @@ class SessionContextController:
                 self._id_mapping[platform_id] = str(uuid.uuid4())
             return self._id_mapping[platform_id]
 
-    def is_duplicate(self, message_id: str, current_timestamp_ms: Optional[int] = None) -> bool:
+    def is_duplicate(self, message_id: str, current_timestamp_ms: int | None = None) -> bool:
         """
         GW-P0-06: 消息去重 (Message Deduplication)
         检查指定 message_id 是否在防重窗口(默认5秒)内被处理过。

@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from typing import Any
+import nonebot
+from nonebot.drivers import Driver
 
 
 @dataclass(frozen=True)
@@ -19,8 +20,7 @@ class NoneBotRuntime:
     initialized: bool
     driver_name: str | None
     error: str | None
-    driver: Any | None
-
+    driver: Driver | None
 
 def initialize_nonebot2(host: str, port: int) -> NoneBotRuntime:
     """
@@ -37,17 +37,6 @@ def initialize_nonebot2(host: str, port: int) -> NoneBotRuntime:
     Returns:
         NoneBotRuntime: 包含初始化状态的不可变对象
     """
-    try:
-        import nonebot
-    except ImportError:
-        return NoneBotRuntime(
-            framework="nonebot2",
-            initialized=False,
-            driver_name=None,
-            error="nonebot2_not_installed",
-            driver=None,
-        )
-
     try:
         # 执行 NoneBot 框架的全局初始化
         nonebot.init(host=host, port=port)
