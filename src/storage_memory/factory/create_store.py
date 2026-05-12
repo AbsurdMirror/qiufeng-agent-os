@@ -1,19 +1,14 @@
 import os
-from typing import Any
-
-try:
-    import redis.asyncio as redis
-    HAS_REDIS = True
-except ImportError:
-    HAS_REDIS = False
+import redis
 
 from ..contracts.protocols import HotMemoryProtocol
 from ..backends.in_memory import InMemoryHotMemoryStore
 from ..backends.redis_store import RedisHotMemoryStore
 from ..backends.jsonl_store import JSONLHotMemoryStore
+from src.qfaos.config import QFAConfig
 
 
-def create_store(config: Any = None) -> HotMemoryProtocol:
+def create_store(config: QFAConfig.Memory | None = None) -> HotMemoryProtocol:
     """
     根据配置创建存储后端，支持自动降级。
     
@@ -61,22 +56,20 @@ def create_store(config: Any = None) -> HotMemoryProtocol:
 
     # 尝试 Redis (如果显式指定 redis 或未指定)
     if backend == "redis" or backend is None:
-        if HAS_REDIS:
-            resolved_url = redis_url or os.environ.get("REDIS_URL", "redis://localhost:6379")
-            try:
-                import redis as sync_redis
-                sync_client = sync_redis.Redis.from_url(resolved_url, decode_responses=True)
-                sync_client.ping()
-                sync_client.close()
+        resolved_url = redis_url or os.environ.get("REDIS_URL", "redis://localhost:6379")
+        try:
+            client = redis.from_url(resolved_url, decode_responses=True)
+            _ = client.ping()
+            client.close()
 
-                client = redis.from_url(resolved_url, decode_responses=True)
-                print(f"Connected to Redis at {resolved_url}. Using RedisHotMemoryStore (max_blocks={max_blocks}, max_tokens={max_tokens}).")
-                return RedisHotMemoryStore(client, max_blocks=max_blocks, max_tokens=max_tokens)
-            except Exception as e:
-                if backend == "redis":
-                    print(f"Redis connection failed ({e}). Falling back to JSONL.")
-                else:
-                    pass # 静默尝试下一个
+            client: redis.Redis[str] = redis.from_url(resolved_url, decode_responses=True)
+            print(f"Connected to Redis at {resolved_url}. Using RedisHotMemoryStore (max_blocks={max_blocks}, max_tokens={max_tokens}).")
+            return RedisHotMemoryStore(client, max_blocks=max_blocks, max_tokens=max_tokens)
+        except Exception as e:
+            if backend == "redis":
+                print(f"Redis connection failed ({e}). Falling back to JSONL.")
+            else:
+                pass # 静默尝试下一个
 
     # 尝试 JSONL (作为 Redis 的降级或默认选项)
     try:

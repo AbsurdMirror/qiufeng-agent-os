@@ -1,6 +1,8 @@
 import json
 from collections.abc import Mapping
-from typing import Any
+from typing import Protocol, TypeAlias, cast
+from typing_extensions import override
+from redis import Redis
 
 from src.domain.context import (
     ContextBlock,
@@ -9,14 +11,37 @@ from src.domain.context import (
     JSONValue,
     SystemPromptPart,
 )
+from src.domain.types import Serializable
 from ..contracts.protocols import HotMemoryProtocol
-from ..internal.keys import _build_hot_key, _build_state_key, _build_sys_key
-from ..internal.codecs import (
-    dump_context_block,
-    load_context_block,
-    dump_system_prompt_part,
-    load_system_prompt_part,
-)
+from ..internal.keys import build_hot_key, build_state_key, build_sys_key
+
+
+RedisRaw: TypeAlias = str | bytes | bytearray
+
+
+class RedisClientProtocol(Protocol):
+    async def rpush(self, key: str, value: str) -> int: ...
+    async def lrange(self, key: str, start: int, stop: int) -> list[RedisRaw]: ...
+    async def ltrim(self, key: str, start: int, stop: int) -> bool: ...
+    async def hset(self, key: str, field: str, value: str) -> int: ...
+    async def hgetall(self, key: str) -> dict[str, RedisRaw]: ...
+    async def delete(self, key: str) -> int: ...
+    async def set(self, key: str, value: str) -> bool: ...
+    async def get(self, key: str) -> RedisRaw | None: ...
+
+
+def _loads_serializable(raw: RedisRaw) -> Serializable:
+    text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else raw
+    return cast(Serializable, json.loads(text))
+
+
+def _loads_state(raw: RedisRaw) -> dict[str, JSONValue]:
+    payload = _loads_serializable(raw)
+    assert isinstance(payload, Mapping)
+    normalized: dict[str, JSONValue] = {}
+    for key, value in payload.items():
+        normalized[str(key)] = cast(JSONValue, value)
+    return normalized
 
 
 class RedisHotMemoryStore(HotMemoryProtocol):
@@ -28,7 +53,7 @@ class RedisHotMemoryStore(HotMemoryProtocol):
 
     def __init__(
         self,
-        redis_client: Any,
+        redis_client: Redis[str],
         max_blocks: int | None = 10,
         max_tokens: int | None = None,
     ) -> None:
@@ -36,10 +61,11 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         if max_blocks is None and max_tokens is None:
             raise ValueError("At least one of max_blocks or max_tokens must be set")
             
-        self._redis = redis_client
-        self.max_blocks = max_blocks
-        self.max_tokens = max_tokens
+        self._redis: Redis[str] = redis_client
+        self.max_blocks: int | None = max_blocks
+        self.max_tokens: int | None = max_tokens
 
+    @override
     async def append_context_block(
         self,
         logic_id: str,
@@ -47,16 +73,18 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         block: ContextBlock,
     ) -> None:
         """追加一条热记忆块到 Redis，并同步进行双重阈值（块数与 Token）裁剪。"""
-        hot_key = _build_hot_key(logic_id=logic_id, session_id=session_id)
+        hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
         
         # 1. 追加
-        payload = json.dumps(dump_context_block(block))
-        await self._redis.rpush(hot_key, payload)
+        payload = json.dumps(block.serialize())
+        _ = self._redis.rpush(hot_key, payload)
 
         # 2. 裁剪
         # 2.1 获取列表内容
-        raw_items = await self._redis.lrange(hot_key, 0, -1)
-        items = [json.loads(item) for item in raw_items]
+        raw_items = self._redis.lrange(hot_key, 0, -1)
+        items: list[dict[str, object]] = [
+            cast(dict[str, object], _loads_serializable(item)) for item in raw_items
+        ]
 
         # 2.2 双重裁剪计算
         keep_start = 0
@@ -71,7 +99,8 @@ class RedisHotMemoryStore(HotMemoryProtocol):
             current_tokens = 0
             token_keep_index = len(items)
             for i in range(len(items) - 1, -1, -1):
-                token_count = int(items[i].get("token_count", 0))
+                token_count = items[i].get("token_count", None)
+                assert isinstance(token_count, int)
                 if current_tokens + token_count > self.max_tokens:
                     break
                 current_tokens += token_count
@@ -83,8 +112,9 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         
         # 3. 执行物理裁剪
         if keep_start > 0:
-            await self._redis.ltrim(hot_key, keep_start, -1)
+            _ = self._redis.ltrim(hot_key, keep_start, -1)
 
+    @override
     async def upsert_system_part(
         self,
         logic_id: str,
@@ -92,40 +122,48 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         part: SystemPromptPart,
     ) -> None:
         """更新系统提示词片段。"""
-        sys_key = _build_sys_key(logic_id=logic_id, session_id=session_id)
-        payload = json.dumps(dump_system_prompt_part(part))
-        await self._redis.hset(sys_key, part.source, payload)
+        sys_key = build_sys_key(logic_id=logic_id, session_id=session_id)
+        payload = json.dumps(part.serialize())
+        _ = self._redis.hset(sys_key, part.source, payload)
 
+    @override
     async def read_context_snapshot(
         self,
         request: ContextLoadRequest,
     ) -> ContextLoadResult:
-        """从 Redis 读取指定会话的完整上下文快照。"""
-        hot_key = _build_hot_key(logic_id=request.logic_id, session_id=request.session_id)
+        """读取指定会话的上下文快照。"""
+        hot_key = build_hot_key(
+            logic_id=request.logic_id, session_id=request.session_id
+        )
         
         # 加载历史块
         limit = request.history_block_limit
-        raw_items = await self._redis.lrange(hot_key, -limit, -1) if limit > 0 else await self._redis.lrange(hot_key, 0, -1)
-        history_blocks = tuple(load_context_block(json.loads(raw)) for raw in raw_items)
+        raw_items = self._redis.lrange(hot_key, -limit, -1) if limit > 0 else self._redis.lrange(hot_key, 0, -1)
+        history_blocks = tuple(
+            ContextBlock.deserialize(_loads_serializable(raw)) for raw in raw_items
+        )
 
         # 加载系统片段
-        sys_key = _build_sys_key(logic_id=request.logic_id, session_id=request.session_id)
-        raw_parts = await self._redis.hgetall(sys_key)
+        sys_key = build_sys_key(logic_id=request.logic_id, session_id=request.session_id)
+        raw_parts = self._redis.hgetall(sys_key)
         system_parts = tuple(
-            load_system_prompt_part(json.loads(raw)) for raw in raw_parts.values()
+            SystemPromptPart.deserialize(_loads_serializable(raw))
+            for raw in raw_parts.values()
         )
 
         return ContextLoadResult(
             system_parts=system_parts, history_blocks=history_blocks
         )
 
+    @override
     async def delete_context_history(self, logic_id: str, session_id: str) -> None:
         """删除会话历史。"""
-        hot_key = _build_hot_key(logic_id=logic_id, session_id=session_id)
-        await self._redis.delete(hot_key)
-        sys_key = _build_sys_key(logic_id=logic_id, session_id=session_id)
-        await self._redis.delete(sys_key)
+        hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
+        _ = self._redis.delete(hot_key)
+        sys_key = build_sys_key(logic_id=logic_id, session_id=session_id)
+        _ = self._redis.delete(sys_key)
 
+    @override
     async def persist_runtime_state(
         self,
         logic_id: str,
@@ -133,15 +171,16 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         state: Mapping[str, JSONValue],
     ) -> dict[str, JSONValue]:
         """持久化运行时状态。"""
-        state_key = _build_state_key(logic_id=logic_id, session_id=session_id)
+        state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         payload = dict(state)
-        await self._redis.set(state_key, json.dumps(payload))
+        _ = self._redis.set(state_key, json.dumps(payload))
         return payload
 
+    @override
     async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, JSONValue]:
         """加载运行时状态。"""
-        state_key = _build_state_key(logic_id=logic_id, session_id=session_id)
-        raw_state = await self._redis.get(state_key)
+        state_key = build_state_key(logic_id=logic_id, session_id=session_id)
+        raw_state = self._redis.get(state_key)
         if raw_state:
-            return json.loads(raw_state)
+            return _loads_state(raw_state)
         return {}

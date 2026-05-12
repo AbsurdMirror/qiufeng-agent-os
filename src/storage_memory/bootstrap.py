@@ -1,15 +1,14 @@
-from typing import Any
-
 from .exports import StorageMemoryExports
 from .backends.sqlite_cold import SQLiteColdMemory
 from .internal.manager import StorageMemoryManager
 from src.observability_hub.exports import ObservabilityHubExports
+from src.qfaos.config import QFAConfig
 
 from .factory.create_store import create_store
 
 
 def initialize(
-    memory_config: Any | None = None,
+    memory_config: QFAConfig.Memory | None = None,
     observability: ObservabilityHubExports | None = None,
 ) -> StorageMemoryExports:
     """

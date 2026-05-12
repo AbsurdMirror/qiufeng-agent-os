@@ -34,6 +34,12 @@ class StorageMemoryManager:
     3. 支持各存储层级的动态插件化替换。
     """
 
+    _hot: HotMemoryProtocol
+    _cold: ColdMemoryProtocol | None
+    _warm: WarmMemoryProtocol | None
+    _profile: ProfileProtocol | None
+    _observability: ObservabilityHubExports | None
+
     def __init__(
         self,
         *,
@@ -155,7 +161,7 @@ class StorageMemoryManager:
             profile_task = asyncio.create_task(self._profile.get_profile(request.session_id))
 
         # 1.3 如果需要温记忆召回且温记忆模块可用
-        warm_task = None
+        # warm_task = None
         if request.include_memory_snippets and self._warm:
             # 温记忆召回通常基于某种 query，此处简化处理或需从上下文提取
             # 目前暂时预留逻辑
@@ -229,7 +235,7 @@ class StorageMemoryManager:
         if self._cold:
             tasks.append(self._cold.delete_history(logic_id=logic_id, session_id=session_id))
             
-        await asyncio.gather(*tasks, return_exceptions=True)
+        _ = await asyncio.gather(*tasks, return_exceptions=True)
 
     @qfaos_pytool("storage.persist_state")
     async def persist_runtime_state(

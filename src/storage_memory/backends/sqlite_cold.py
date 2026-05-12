@@ -2,11 +2,12 @@ import sqlite3
 import json
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import cast
+from typing_extensions import override
 
 from src.domain.context import ContextBlock, JSONValue
+from src.domain.types import Serializable
 from src.storage_memory.contracts.protocols import ColdMemoryProtocol
-from src.storage_memory.internal.codecs import dump_context_block
 
 
 class SQLiteColdMemory(ColdMemoryProtocol):
@@ -19,13 +20,13 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         db_path: SQLite 数据库文件的路径。
     """
 
-    def __init__(self, db_path: str | Path = ".storage/cold_memory.db"):
+    def __init__(self, db_path: str | Path = ".storage/cold_memory.db") -> None:
         """初始化 SQLiteColdMemory。
 
         Args:
             db_path: 数据库文件路径，默认为 ".storage/cold_memory.db"。
         """
-        self.db_path = Path(db_path)
+        self.db_path: Path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
@@ -35,7 +36,7 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         创建 context_archives 表，用于存储序列化后的上下文块。
         """
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("""
+            _ = conn.execute("""
                 CREATE TABLE IF NOT EXISTS context_archives (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     logic_id TEXT NOT NULL,
@@ -46,12 +47,12 @@ class SQLiteColdMemory(ColdMemoryProtocol):
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 )
             """)
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_session ON "
-                "context_archives(logic_id, session_id)"
+            _ = conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_session ON context_archives(logic_id, session_id)"
             )
             conn.commit()
 
+    @override
     async def archive_block(
         self,
         logic_id: str,
@@ -65,11 +66,11 @@ class SQLiteColdMemory(ColdMemoryProtocol):
             session_id: 会话 ID。
             block: 要归档的上下文块对象。
         """
-        payload = dump_context_block(block)
+        payload = block.serialize()
 
-        def _sync_insert():
+        def _sync_insert() -> None:
             with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
+                _ = conn.execute(
                     """
                     INSERT INTO context_archives (logic_id, session_id, 
                     block_id, kind, payload_json)
@@ -87,6 +88,7 @@ class SQLiteColdMemory(ColdMemoryProtocol):
 
         await asyncio.to_thread(_sync_insert)
 
+    @override
     async def get_facts(self, logic_id: str, user_id: str) -> dict[str, JSONValue]:
         """【预留】从冷记忆中提取事实。
 
@@ -100,12 +102,29 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         # 暂时返回空，后续可接入 LLM 提取逻辑
         return {}
 
+    @override
+    async def delete_history(self, logic_id: str, session_id: str) -> None:
+        """清理指定会话的冷记忆。"""
+
+        def _sync_delete() -> None:
+            with sqlite3.connect(self.db_path) as conn:
+                _ = conn.execute(
+                    """
+                    DELETE FROM context_archives
+                    WHERE logic_id = ? AND session_id = ?
+                    """,
+                    (logic_id, session_id),
+                )
+                conn.commit()
+
+        await asyncio.to_thread(_sync_delete)
+
     async def query_history(
         self,
         logic_id: str,
         session_id: str,
         limit: int = 100,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, Serializable]]:
         """查询归档的历史记录（内部或调试使用）。
 
         Args:
@@ -117,9 +136,8 @@ class SQLiteColdMemory(ColdMemoryProtocol):
             包含历史记录详情的列表。
         """
 
-        def _sync_query():
+        def _sync_query() -> list[dict[str, Serializable]]:
             with sqlite3.connect(self.db_path) as conn:
-                conn.row_factory = sqlite3.Row
                 cursor = conn.execute(
                     """
                     SELECT block_id, kind, payload_json, created_at 
@@ -130,6 +148,15 @@ class SQLiteColdMemory(ColdMemoryProtocol):
                     """,
                     (logic_id, session_id, limit),
                 )
-                return [dict(row) for row in cursor.fetchall()]
+                rows = cast(list[tuple[str, str, str, str]], cursor.fetchall())
+                return [
+                    {
+                        "block_id": row[0],
+                        "kind": row[1],
+                        "payload_json": row[2],
+                        "created_at": row[3],
+                    }
+                    for row in rows
+                ]
 
         return await asyncio.to_thread(_sync_query)
