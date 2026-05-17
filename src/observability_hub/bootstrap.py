@@ -1,8 +1,7 @@
 from collections.abc import Mapping
-from typing import Any
 from .exports import ObservabilityHubExports
 from .trace.id_generator import generate_trace_id
-from .record.recording import record, LogLevel, NormalizedRecord
+from .record.recording import record, LogLevel
 from .coloring.request_coloring import is_request_colored
 from .jsonl.storage import JSONLStorageEngine
 from .cli.tailer import CLILogTailer
@@ -33,15 +32,14 @@ def initialize(
 
     def record_and_persist(
         trace_id: str,
-        data: Mapping[str, Any] | str | Any,
+        data: Mapping[str, object] | str | object,
         level: LogLevel | str = LogLevel.INFO,
-    ) -> NormalizedRecord:
+    ) -> None:
         """
         包装后的 record 函数：不仅进行归一化，还自动写入持久化存储。
         """
         normalized = record(trace_id, data, level)
         jsonl_storage.write_record(normalized)
-        return normalized
 
     return ObservabilityHubExports(
         layer="observability_hub",

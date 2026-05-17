@@ -2,14 +2,14 @@ from .exports import StorageMemoryExports
 from .backends.sqlite_cold import SQLiteColdMemory
 from .internal.manager import StorageMemoryManager
 from src.observability_hub.exports import ObservabilityHubExports
-from src.qfaos.config import QFAConfig
+import src.qfaos.config as config
 
 from .factory.create_store import create_store
 
 
 def initialize(
-    memory_config: QFAConfig.Memory | None = None,
-    observability: ObservabilityHubExports | None = None,
+    observability: ObservabilityHubExports,
+    memory_config: config.Memory | None = None,
 ) -> StorageMemoryExports:
     """
     存储与记忆层 (Storage & Memory) 的初始化引导函数。

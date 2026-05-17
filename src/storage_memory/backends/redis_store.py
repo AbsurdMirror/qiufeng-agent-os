@@ -1,3 +1,4 @@
+from __future__ import annotations
 import json
 from collections.abc import Mapping
 from typing import Protocol, TypeAlias, cast
@@ -8,7 +9,6 @@ from src.domain.context import (
     ContextBlock,
     ContextLoadRequest,
     ContextLoadResult,
-    JSONValue,
     SystemPromptPart,
 )
 from src.domain.types import Serializable
@@ -35,12 +35,12 @@ def _loads_serializable(raw: RedisRaw) -> Serializable:
     return cast(Serializable, json.loads(text))
 
 
-def _loads_state(raw: RedisRaw) -> dict[str, JSONValue]:
+def _loads_state(raw: RedisRaw) -> dict[str, Serializable]:
     payload = _loads_serializable(raw)
     assert isinstance(payload, Mapping)
-    normalized: dict[str, JSONValue] = {}
+    normalized: dict[str, Serializable] = {}
     for key, value in payload.items():
-        normalized[str(key)] = cast(JSONValue, value)
+        normalized[str(key)] = cast(Serializable, value)
     return normalized
 
 
@@ -168,8 +168,8 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         self,
         logic_id: str,
         session_id: str,
-        state: Mapping[str, JSONValue],
-    ) -> dict[str, JSONValue]:
+        state: Mapping[str, Serializable],
+    ) -> dict[str, Serializable]:
         """持久化运行时状态。"""
         state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         payload = dict(state)
@@ -177,7 +177,7 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         return payload
 
     @override
-    async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, JSONValue]:
+    async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, Serializable]:
         """加载运行时状态。"""
         state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         raw_state = self._redis.get(state_key)

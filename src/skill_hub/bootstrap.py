@@ -3,9 +3,11 @@ from src.skill_hub.core.capability_hub import (
 )
 from src.skill_hub.exports import SkillHubExports
 from src.observability_hub.exports import ObservabilityHubExports
+from src.skill_hub.primitives.registry import SecurityPrimitiveManager
 
 
-def initialize(observability: ObservabilityHubExports | None = None) -> SkillHubExports:
+
+def initialize(observability: ObservabilityHubExports) -> SkillHubExports:
     """
     技能与工具层 (Skill Hub) 的初始化引导函数。
     
@@ -15,11 +17,13 @@ def initialize(observability: ObservabilityHubExports | None = None) -> SkillHub
     """
     # 实例化统一的能力注册中心
     capability_hub = RegisteredCapabilityHub(observability=observability)
+    primitive_manager = SecurityPrimitiveManager()
     
     return SkillHubExports(
         layer="skill_hub",
         status="initialized",
         capability_hub=capability_hub,
+        primitive_manager=primitive_manager,
         list_capabilities=capability_hub.list_capabilities,
         get_capability=capability_hub.get_capability,
         invoke_capability=capability_hub.invoke,

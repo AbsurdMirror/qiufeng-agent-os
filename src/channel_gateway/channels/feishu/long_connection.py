@@ -3,7 +3,7 @@ import lark_oapi as lark # pyright: ignore[reportMissingTypeStubs]
 
 from src.channel_gateway.channels.feishu.text_event_parser import TextEventParserFactory
 from src.domain.events import UniversalEvent
-from src.qfaos.config import QFAConfig
+import src.qfaos.config as config
 from src.observability_hub.exports import ObservabilityHubExports
 
 def parse_feishu_long_connection_event(payload: lark.im.v1.P2ImMessageReceiveV1) -> UniversalEvent:
@@ -18,9 +18,9 @@ def parse_feishu_long_connection_event(payload: lark.im.v1.P2ImMessageReceiveV1)
 
 
 def run_feishu_long_connection(
-    settings: QFAConfig.Channel.Feishu,
+    settings: config.channel.Feishu,
     on_text_event: Callable[[UniversalEvent], None],
-    observability: ObservabilityHubExports | None = None,
+    observability: ObservabilityHubExports,
 ) -> None:
     """
     启动并阻塞运行飞书 WebSocket 客户端。
@@ -33,18 +33,17 @@ def run_feishu_long_connection(
         桥接函数：将 lark_oapi 的内部事件对象转换为字典，
         然后使用解析工厂统一解析，并触发上层回调。
         """
-        if observability:
-            # 在渠道最边缘记录原始事件进入
-            # 注意：此时还没有 TraceID，我们生成一个临时的或记录无 ID 的原始日志
-            temp_trace_id = observability.trace_id_generator()
-            observability.record(
-                temp_trace_id,
-                {
-                    "event": "channel.feishu.raw_event_received",
-                    "payload_preview": str(payload)[:1000],
-                },
-                "INFO",
-            )
+        # 在渠道最边缘记录原始事件进入
+        # 注意：此时还没有 TraceID，我们生成一个临时的或记录无 ID 的原始日志
+        temp_trace_id = observability.trace_id_generator()
+        observability.record(
+            temp_trace_id,
+            {
+                "event": "channel.feishu.raw_event_received",
+                "payload_preview": str(payload)[:1000],
+            },
+            "INFO",
+        )
 
         from src.channel_gateway.core.session.context import session_context_controller
         import dataclasses

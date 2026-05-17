@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from pydantic import Field, create_model, BaseModel
 from pydantic.fields import FieldInfo
 from src.domain.capabilities import CapabilityDescription
+from src.domain.types import Serializable, validate_serializable_type
 
 T = TypeVar("T")
 
@@ -235,7 +236,7 @@ class SchemaTranslator:
             return schema
 
     @staticmethod
-    def validate_payload(model: type[BaseModel], payload: dict[str, object]) -> BaseModel:
+    def validate_payload(model: type[BaseModel], payload: object) -> BaseModel:
         """
         验证输入数据 (Payload) 是否符合指定的模型定义。
         
@@ -252,7 +253,7 @@ class SchemaTranslator:
         return model.model_validate(payload)
 
     @staticmethod
-    def serialize_instance(model: type[BaseModel], instance: object) -> dict[str, object]:
+    def serialize_instance(model: type[BaseModel], instance: object) -> Serializable:
         """
         将原始计算结果验证并序列化为标准输出字典格式。
         
@@ -273,7 +274,7 @@ class SchemaTranslator:
         else:
             obj = model.model_validate(cast(dict[str, object], instance))
         # 导出为 JSON 兼容的字典格式
-        return cast(dict[str, object], obj.model_dump(mode="json"))
+        return cast(Serializable, obj.model_dump(mode="json"))
 
 
 # --- 内部辅助函数 ---
@@ -330,6 +331,12 @@ def _parse_annotated_contract(
     if not description:
         raise ValueError(f"{location}: {field_name} must provide description via Field(description=...) or Annotated string")
     
+    # 4. 递归验证类型是否符合 Serializable 约束
+    try:
+        validate_serializable_type(parsed_annotation)
+    except TypeError as e:
+        raise TypeError(f"{location}: {field_name} is not serializable: {e}") from e
+
     return parsed_annotation, description
 
 def _normalize_input_schema_for_llm(

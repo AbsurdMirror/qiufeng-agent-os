@@ -10,7 +10,6 @@ from src.domain.context import (
     ContextBlock,
     ContextLoadRequest,
     ContextLoadResult,
-    JSONValue,
     SystemPromptPart,
 )
 from src.domain.types import Serializable
@@ -199,14 +198,14 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         self,
         logic_id: str,
         session_id: str,
-        state: Mapping[str, JSONValue],
-    ) -> dict[str, JSONValue]:
+        state: Mapping[str, Serializable],
+    ) -> dict[str, Serializable]:
         """持久化运行时状态。"""
         state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         path = self._get_path_from_key(state_key).with_suffix(".json")
         payload = dict(state)
 
-        def _sync_persist() -> dict[str, JSONValue]:
+        def _sync_persist() -> dict[str, Serializable]:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(payload, f, ensure_ascii=False, indent=2)
             return payload
@@ -214,15 +213,15 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         return await asyncio.to_thread(_sync_persist)
 
     @override
-    async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, JSONValue]:
+    async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, Serializable]:
         """加载运行时状态。"""
         state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         path = self._get_path_from_key(state_key).with_suffix(".json")
 
-        def _sync_load() -> dict[str, JSONValue]:
+        def _sync_load() -> dict[str, Serializable]:
             if not path.exists():
                 return {}
             loaded = _load_json_object_file(path)
-            return cast(dict[str, JSONValue], loaded)
+            return loaded
 
         return await asyncio.to_thread(_sync_load)

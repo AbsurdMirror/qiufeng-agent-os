@@ -5,9 +5,9 @@ from src.domain.context import (
     ContextBlock,
     ContextLoadRequest,
     ContextLoadResult,
-    JSONValue,
     SystemPromptPart,
 )
+from src.domain.types import Serializable
 
 
 class HotMemoryProtocol(Protocol):
@@ -51,12 +51,12 @@ class HotMemoryProtocol(Protocol):
         self,
         logic_id: str,
         session_id: str,
-        state: Mapping[str, JSONValue],
-    ) -> dict[str, JSONValue]:
+        state: Mapping[str, Serializable],
+    ) -> dict[str, Serializable]:
         """持久化编排引擎的运行时状态"""
         raise NotImplementedError
 
-    async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, JSONValue]:
+    async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, Serializable]:
         """加载上次中断/挂起的运行时状态"""
         raise NotImplementedError
 
@@ -83,7 +83,7 @@ class ColdMemoryProtocol(Protocol):
         """归档一个上下文块到长期存储（冷记忆）"""
         raise NotImplementedError
 
-    async def get_facts(self, logic_id: str, user_id: str) -> dict[str, JSONValue]:
+    async def get_facts(self, logic_id: str, user_id: str) -> dict[str, Serializable]:
         raise NotImplementedError
 
     async def delete_history(self, logic_id: str, session_id: str) -> None:
@@ -93,5 +93,5 @@ class ColdMemoryProtocol(Protocol):
 
 class ProfileProtocol(Protocol):
     """画像协议 (用户特征) - 预留"""
-    async def get_profile(self, user_id: str) -> dict[str, JSONValue]:
+    async def get_profile(self, user_id: str) -> dict[str, Serializable]:
         raise NotImplementedError

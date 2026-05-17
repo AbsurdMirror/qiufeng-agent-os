@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-import litellm
-from typing import Mapping
+from collections.abc import Sequence, Mapping
+from src.model_provider.litellm_lib import litellm
+from typing import cast
 
 from src.domain.context import (
     ContextBlock,
@@ -28,11 +28,12 @@ def build_context_budget(
             return max_context_tokens
         try:
             # 尝试从 litellm 获取物理窗口
-            entry = litellm.model_cost.get(model_name)
-            if isinstance(entry, Mapping):
-                value = entry.get("max_tokens")
-                if isinstance(value, int) and value > 0:
-                    return value
+            entry = cast(object, litellm.model_cost.get(model_name)) # pyright: ignore[reportUnknownMemberType]
+            assert isinstance(entry, Mapping)
+
+            value = cast(Mapping[str, object], entry).get("max_tokens")
+            if isinstance(value, int) and value > 0:
+                return value
             return 128 * 1024  # 默认 128k
         except Exception:
             return 128 * 1024
@@ -82,14 +83,14 @@ def trim_context_blocks(
     current_tokens = 0
     
     # 1. 计算必须包含的消息 token
-    mandatory_messages = []
+    mandatory_messages: list[ModelMessage] = []
     if system_message:
         mandatory_messages.append(system_message)
     if current_user_message:
         mandatory_messages.append(current_user_message)
         
     if mandatory_messages:
-        current_tokens = litellm.token_counter(model=model_name, messages=[_to_dict(m) for m in mandatory_messages])
+        current_tokens = litellm.token_counter(model=model_name, messages=[_to_dict(m) for m in mandatory_messages]) # pyright: ignore[reportUnknownMemberType]
         
     if current_tokens > budget.max_input_tokens:
         raise ModelTokenOverflowError(
@@ -99,13 +100,13 @@ def trim_context_blocks(
         )
 
     # 2. 逆序收集历史块
-    kept_blocks = []
+    kept_blocks: list[ContextBlock] = []
     for block in reversed(blocks):
         # 计算块的 token
         # 优先使用 block 预存的 token_count，如果为 0 则重新计算
         block_tokens = block.token_count
         if block_tokens <= 0:
-            block_tokens = litellm.token_counter(model=model_name, messages=[_to_dict(m) for m in block.messages])
+            block_tokens = litellm.token_counter(model=model_name, messages=[_to_dict(m) for m in block.messages]) # pyright: ignore[reportUnknownMemberType]
             
         if current_tokens + block_tokens <= budget.max_input_tokens:
             kept_blocks.insert(0, block)
@@ -145,9 +146,9 @@ def _to_dict(msg: ModelMessage) -> dict[str, object]:
     """内部辅助：将 ModelMessage 转为 litellm 兼容的字典"""
     payload: dict[str, object] = {"role": msg.role, "content": msg.content or ""}
     if msg.tool_calls:
-        payload["tool_calls"] = [call.to_dict() for call in msg.tool_calls]
+        payload["tool_calls"] = [call.serialize() for call in msg.tool_calls]
     if msg.tool_call_id:
         payload["tool_call_id"] = msg.tool_call_id
-    if msg.name:
-        payload["name"] = msg.name
+    if msg.tool_name:
+        payload["name"] = msg.tool_name
     return payload

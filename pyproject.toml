@@ -1,0 +1,9 @@
+[tool.basedpyright]
+# 检查模式：推荐用 strict（严格）
+typeCheckingMode = "all"
+
+# 包含哪些文件夹
+include = ["src"]
+
+# 排除哪些文件夹（比如虚拟环境）
+exclude = [".venv", "build"]

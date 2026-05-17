@@ -1,26 +1,36 @@
 import copy
 import logging
-from typing import Mapping
+from collections.abc import Mapping
+from typing import cast
 
 from src.domain.context import ContextLoadRequest, RuntimeMemorySnapshot
-from src.model_provider.contracts import ModelProviderClient
+from src.domain.events import UniversalEvent
 from src.orchestration_engine.context.runtime_context import RuntimeContext
 from src.storage_memory.exports import StorageMemoryExports
+from src.domain.types import Serializable
+from src.model_provider.routing.router import ModelRouter
 
 
 class StateContextManager:
     """
     状态与运行时上下文管理器 (State & Runtime Context Manager)
     """
-    def __init__(self, storage_memory: StorageMemoryExports, model_provider: ModelProviderClient):
-        self._storage_memory = storage_memory
-        self._model_provider = model_provider
+    def __init__(self, storage_memory: StorageMemoryExports, model_provider: ModelRouter):
+        self._storage_memory: StorageMemoryExports = storage_memory
+        self._model_provider: ModelRouter = model_provider
+        # 按照 session_id 索引的 RuntimeContext 缓存
+        self._contexts: dict[str, RuntimeContext] = {}
+
+    @property
+    def model_router(self) -> ModelRouter:
+        return self._model_provider
 
     async def initialize_context(
         self,
         trace_id: str,
         logic_id: str,
         session_id: str,
+        event: UniversalEvent,
         model_name: str | None = None,
     ) -> RuntimeContext:
         """
@@ -47,8 +57,8 @@ class StateContextManager:
 
         # 5. 组装 Memory 快照
         memory_snapshot = RuntimeMemorySnapshot(
-            system_parts=load_result.system_parts,
-            history_blocks=load_result.history_blocks
+            system_parts=list(load_result.system_parts),
+            history_blocks=list(load_result.history_blocks)
         )
 
         # 6. 初始化 RuntimeContext
@@ -56,12 +66,25 @@ class StateContextManager:
             trace_id=trace_id,
             logic_id=logic_id,
             session_id=session_id,
+            event=event,
             memory=memory_snapshot,
             state=persisted_state
         )
+        
+        # 存入缓存
+        self._contexts[session_id] = ctx
         return ctx
 
-    def update_context(self, ctx: RuntimeContext, updates: Mapping[str, object]) -> None:
+    def get_context(self, session_id: str) -> RuntimeContext | None:
+        """根据 session_id 获取缓存中的上下文"""
+        return self._contexts.get(session_id)
+
+    def remove_context(self, session_id: str) -> None:
+        """从缓存中移除上下文"""
+        if session_id in self._contexts:
+            del self._contexts[session_id]
+
+    def update_context(self, ctx: RuntimeContext, updates: Mapping[str, Serializable]) -> None:
         """
         OE-P0-05: 上下文维护 (Context Maintenance)
         """
@@ -76,10 +99,10 @@ class StateContextManager:
         state_to_persist = copy.deepcopy(snapshot["state"])
 
         try:
-            await self._storage_memory.persist_runtime_state(
+            _ = await self._storage_memory.persist_runtime_state(
                 ctx.logic_id,
                 ctx.session_id,
-                state_to_persist  # type: ignore
+                cast(Mapping[str, Serializable], state_to_persist)
             )
         except Exception as e:
             logging.error(f"Failed to persist runtime state for session {ctx.session_id}: {e}")

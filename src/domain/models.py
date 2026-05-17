@@ -4,7 +4,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 import json
 from typing import Literal, TypeAlias, cast
-
 from pydantic import BaseModel
 
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest
@@ -12,26 +11,26 @@ from src.domain.types import Serializable
 
 
 ModelMessageRole: TypeAlias = Literal["system", "user", "assistant", "tool"]
-ModelOutputSchema: TypeAlias = type[BaseModel] | Mapping[str, object]
-
 
 @dataclass(frozen=True)
 class ToolCallFunction:
     name: str
-    arguments: str
+    arguments: Mapping[str, Serializable]
 
     def serialize(self) -> Serializable:
-        return {
+        res = {
             "name": self.name,
-            "arguments": self.arguments,
+            "arguments": json.dumps(self.arguments, ensure_ascii=False),
         }
-    
+        print("ToolCallFunction serialize: ", res)
+        return res
+
     @classmethod
     def deserialize(cls, data: Serializable) -> "ToolCallFunction":
         assert isinstance(data, Mapping)
         return cls(
             name=cast(str, data.get("name")),
-            arguments=cast(str, data.get("arguments")),
+            arguments=cast(Mapping[str, Serializable], data.get("arguments")),
         )
 
 @dataclass(frozen=True)
@@ -41,14 +40,13 @@ class ToolInvocation:
     type: Literal["function"] = "function"
 
     def serialize(self) -> Serializable:
-        return {
+        res =  {
             "id": self.id,
             "type": self.type,
-            "function": {
-                "name": self.function.name,
-                "arguments": self.function.arguments,
-            },
+            "function": self.function.serialize(),
         }
+        print("ToolInvocation serialize: ", res)
+        return res
 
     @classmethod
     def deserialize(cls, data: Serializable) -> "ToolInvocation":
@@ -58,12 +56,6 @@ class ToolInvocation:
             type=cast(Literal["function"], data.get("type")),
             function=ToolCallFunction.deserialize(data.get("function"))
         )
-
-
-    def to_str(self) -> str:
-        """将 ToolInvocation 转换为字符串表示"""
-        return json.dumps(self.serialize(), ensure_ascii=False)
-
 
 @dataclass(frozen=True)
 class ParsedToolCall:
@@ -83,7 +75,7 @@ class ParsedToolCall:
         return self.invocation.function.name
 
     @property
-    def payload(self) -> dict[str, object]:
+    def payload(self) -> dict[str, Serializable]:
         return self.request.payload
 
     @property
@@ -98,7 +90,7 @@ class ModelGenerationConfig:
     temperature: float = 0.0
     top_p: float = 1.0
     max_tokens: int = 4096
-    output_schema: ModelOutputSchema | None = None
+    output_model: type[BaseModel] | None = None
     max_retries: int = 3
 
 
@@ -196,6 +188,7 @@ class ModelRequest:
     将各个供应商（如 OpenAI, Minimax）繁杂的特定参数统一抽象，
     供上层编排引擎以标准化的方式发起推理请求。
     """
+    trace_id: str
     messages: tuple[ModelMessage, ...]
     model_name: str | None = None
     model_tag: str | None = None
@@ -206,6 +199,7 @@ class ModelRequest:
     def __init__(
         self,
         *,
+        trace_id: str,
         messages: tuple[ModelMessage, ...],
         model_name: str | None = None,
         model_tag: str | None = None,
@@ -214,7 +208,7 @@ class ModelRequest:
         temperature: float | None = None,
         top_p: float | None = None,
         max_tokens: int | None = None,
-        output_schema: ModelOutputSchema | None = None,
+        output_model: type[BaseModel] | None = None,
         max_retries: int | None = None,
         metadata: dict[str, object] | None = None,
     ) -> None:
@@ -224,9 +218,10 @@ class ModelRequest:
             temperature=temperature if temperature is not None else resolved_generation_config.temperature,
             top_p=top_p if top_p is not None else resolved_generation_config.top_p,
             max_tokens=max_tokens if max_tokens is not None else resolved_generation_config.max_tokens,
-            output_schema=output_schema if output_schema is not None else resolved_generation_config.output_schema,
+            output_model=output_model if output_model is not None else resolved_generation_config.output_model,
             max_retries=max_retries if max_retries is not None else resolved_generation_config.max_retries,
         )
+        object.__setattr__(self, "trace_id", trace_id)
         object.__setattr__(self, "messages", messages)
         object.__setattr__(self, "model_name", model_name)
         object.__setattr__(self, "model_tag", model_tag)
@@ -247,8 +242,8 @@ class ModelRequest:
         return self.generation_config.max_tokens
 
     @property
-    def output_schema(self) -> ModelOutputSchema | None:
-        return self.generation_config.output_schema
+    def output_model(self) -> type[BaseModel] | None:
+        return self.generation_config.output_model
 
     @property
     def max_retries(self) -> int:

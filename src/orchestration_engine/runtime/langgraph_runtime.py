@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from typing import Any
 
 from src.orchestration_engine.runtime.base_orchestrator import BaseOrchestrator
 
@@ -14,7 +13,7 @@ class LangGraphExecutable:
         compiled_graph: 实际的 langgraph.graph.CompiledGraph 对象（由于 P0 T2 未引入 langgraph，暂为 Any）。
     """
     entrypoint: str
-    compiled_graph: Any | None
+    compiled_graph: object | None
 
 
 class LangGraphRuntime:

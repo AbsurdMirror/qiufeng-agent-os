@@ -1,18 +1,18 @@
 from collections.abc import Mapping, Sequence
 import json
 import re
-from typing import TypeVar, Any
+from typing import override, cast
 
 from pydantic import BaseModel, ValidationError
 
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest
+from src.domain.types import Serializable
+from src.domain.translators.schema_translator import SchemaTranslator
 from src.domain.errors import ModelResponseRepairableError
 from src.domain.models import ToolCallFunction, ToolInvocation, ParsedToolCall
 
 from litellm import ChatCompletionMessageToolCall
 from src.observability_hub.exports import ObservabilityHubExports
-
-T = TypeVar("T", bound=BaseModel)
 
 
 class SchemaValidationError(ModelResponseRepairableError):
@@ -32,8 +32,9 @@ class SchemaValidationError(ModelResponseRepairableError):
             invalid_output=invalid_output,
             error_text=error_text,
         )
-        self.schema_name = schema_name
+        self.schema_name: str | None = schema_name
 
+    @override
     def to_dict(self) -> dict[str, str]:
         result = super().to_dict()
         result["schema_name"] = self.schema_name or ""
@@ -58,17 +59,18 @@ class ToolCallValidationError(ModelResponseRepairableError):
             invalid_output=raw_arguments or "",
             error_text=message,
         )
-        self.tool_name = tool_name
-        self.tool_index = tool_index
-        self.raw_arguments = raw_arguments
+        self.tool_name: str | None = tool_name
+        self.tool_index: int | None = tool_index
+        self.raw_arguments: str | None = raw_arguments
 
-    def to_dict(self) -> dict[str, object]:
+    @override
+    def to_dict(self) -> dict[str, str]:
         result = super().to_dict()
         result.update(
             {
-                "tool_name": self.tool_name,
-                "tool_index": self.tool_index,
-                "raw_arguments": self.raw_arguments,
+                "tool_name": self.tool_name or "",
+                "tool_index": str(self.tool_index) if self.tool_index is not None else str(None),
+                "raw_arguments": self.raw_arguments or "",
             }
         )
         return result
@@ -79,30 +81,29 @@ class ModelOutputParser:
     模型输出解析器 (Model Output Parser)
     封装了对模型返回文本的 JSON 解析、Schema 校验以及工具调用解析。
     """
-    def __init__(self, observability: ObservabilityHubExports | None = None) -> None:
-        self._observability = observability
+    def __init__(self, observability: ObservabilityHubExports) -> None:
+        self._observability: ObservabilityHubExports = observability
 
-    def _record(self, trace_id: str | None, event: str, payload: Any, level: str = "DEBUG") -> None:
-        if self._observability and trace_id:
-            self._observability.record(trace_id, {"event": event, "payload": payload}, level)
+    def _record(self, trace_id: str, event: str, payload: object, level: str = "DEBUG") -> None:
+        self._observability.record(trace_id, {"event": event, "payload": payload}, level)
 
     def parse_message_content(
         self,
-        schema: type[T] | Mapping[str, object],
+        model: type[BaseModel],
         content_str: str,
         *,
-        trace_id: str | None = None,
-    ) -> T | object:
+        trace_id: str,
+    ) -> BaseModel:
         """
-        解析并校验模型消息中的 content 文本，返回强类型对象 T。
+        解析并校验模型消息中的 content 文本，返回强类型对象。
         """
         try:
             normalized = re.sub(r'^```(?:json)?\s*\n?', '', content_str, flags=re.IGNORECASE)
             normalized = re.sub(r'\n?```\s*$', '', normalized).strip()
-            parsed = json.loads(normalized)
-            if isinstance(schema, type) and issubclass(schema, BaseModel):
-                return schema.model_validate(parsed)
-            return parsed
+            parsed = cast(object, json.loads(normalized))
+            
+            # 使用 SchemaTranslator 进行统一校验
+            return SchemaTranslator.validate_payload(model, parsed)
         except (json.JSONDecodeError, ValidationError) as exc:
             self._record(
                 trace_id,
@@ -110,7 +111,7 @@ class ModelOutputParser:
                 {
                     "content": content_str,
                     "error": str(exc),
-                    "schema": self._schema_name(schema),
+                    "model": model.__name__,
                 },
                 "WARNING"
             )
@@ -118,15 +119,15 @@ class ModelOutputParser:
                 reason_code="schema_validation_failed",
                 invalid_output=content_str,
                 error_text=str(exc),
-                schema_name=self._schema_name(schema),
+                schema_name=model.__name__,
             ) from exc
 
     def convert_litellm_tool_calls(
         self,
-        tool_calls: Sequence[ChatCompletionMessageToolCall | Mapping[str, object]],
+        tool_calls: Sequence[ChatCompletionMessageToolCall],
         tools: tuple[CapabilityDescription, ...],
         *,
-        trace_id: str | None = None,
+        trace_id: str,
     ) -> tuple[ParsedToolCall, ...]:
         """
         将 LiteLLM 的工具调用对象列表转换为可执行的 CapabilityRequest 列表。
@@ -138,8 +139,8 @@ class ModelOutputParser:
         parsed_requests: list[ParsedToolCall] = []
         for index, item in enumerate(tool_calls):
             try:
-                invocation = self._coerce_tool_invocation(item, tool_index=index)
-                capability_id = invocation.function.name.strip()
+                invocation = self._parse_tool_invocation(item, tool_index=index)
+                capability_id = invocation.function.name
                 capability = allowed.get(capability_id)
                 if capability is None:
                     raise ToolCallValidationError(
@@ -147,24 +148,24 @@ class ModelOutputParser:
                         reason_code="tool_not_allowed",
                         tool_name=capability_id,
                         tool_index=index,
-                        raw_arguments=invocation.function.arguments,
+                        raw_arguments=json.dumps(invocation.function.arguments),
                     )
 
-                payload = self._parse_tool_arguments(
-                    invocation.function.arguments,
-                    tool_name=capability_id,
-                    tool_index=index,
-                )
+                # payload 即为解析后的 arguments 字典
+                payload = dict(invocation.function.arguments)
                 
-                payload_error = self._validate_payload_by_schema(payload, capability.input_schema)
-                if payload_error is not None:
+                # 使用 capability.input_model 进行强类型校验
+                try:
+                    assert capability.input_model is not None
+                    _ = SchemaTranslator.validate_payload(capability.input_model, payload)
+                except (ValidationError, AssertionError) as exc:
                     raise ToolCallValidationError(
-                        f"tool_args_invalid:{capability_id}:{payload_error}",
+                        f"tool_args_invalid:{capability_id}:{str(exc)}",
                         reason_code="tool_args_invalid",
                         tool_name=capability_id,
                         tool_index=index,
-                        raw_arguments=invocation.function.arguments,
-                    )
+                        raw_arguments=json.dumps(payload),
+                    ) from exc
 
                 metadata: dict[str, object] = {}
                 if invocation.id:
@@ -191,171 +192,65 @@ class ModelOutputParser:
             
         return tuple(parsed_requests)
 
-    def _coerce_tool_invocation(
+    def _parse_tool_invocation(
         self,
-        item: ChatCompletionMessageToolCall | Mapping[str, object],
+        item: ChatCompletionMessageToolCall,
         *,
         tool_index: int,
     ) -> ToolInvocation:
-        if isinstance(item, ChatCompletionMessageToolCall):
-            function_name = getattr(item.function, "name", None)
-            function_arguments = getattr(item.function, "arguments", None)
-            if not isinstance(function_name, str) or not function_name.strip():
-                raise ToolCallValidationError(
-                    "tool_call_name_missing",
-                    reason_code="tool_call_name_missing",
-                    tool_index=tool_index,
-                )
-            if not isinstance(function_arguments, str):
-                raise ToolCallValidationError(
-                    "tool_call_arguments_must_be_string",
-                    reason_code="tool_call_arguments_must_be_string",
-                    tool_name=function_name,
-                    tool_index=tool_index,
-                )
-            return ToolInvocation(
-                id=getattr(item, "id", None),
-                function=ToolCallFunction(
-                    name=function_name.strip(),
-                    arguments=function_arguments,
-                ),
-                type="function",
-            )
+        """
+        解析并校验单个工具调用对象，将其 arguments 字符串转换为结构化字典。
+        """
+        function_name = getattr(item.function, "name", None)
+        function_arguments_str = getattr(item.function, "arguments", None)
 
-        function_payload = item.get("function")
-        if not isinstance(function_payload, Mapping):
-            raise ToolCallValidationError(
-                "tool_call_function_payload_invalid",
-                reason_code="tool_call_function_payload_invalid",
-                tool_index=tool_index,
-            )
-        function_name = function_payload.get("name")
-        function_arguments = function_payload.get("arguments")
         if not isinstance(function_name, str) or not function_name.strip():
             raise ToolCallValidationError(
                 "tool_call_name_missing",
                 reason_code="tool_call_name_missing",
                 tool_index=tool_index,
             )
-        if not isinstance(function_arguments, str):
+        
+        name = function_name.strip()
+
+        if not isinstance(function_arguments_str, str):
             raise ToolCallValidationError(
                 "tool_call_arguments_must_be_string",
                 reason_code="tool_call_arguments_must_be_string",
-                tool_name=function_name,
+                tool_name=name,
                 tool_index=tool_index,
             )
-        call_id = item.get("id")
-        call_type = item.get("type", "function")
-        if call_type != "function":
-            raise ToolCallValidationError(
-                "tool_call_type_unsupported",
-                reason_code="tool_call_type_unsupported",
-                tool_name=function_name,
-                tool_index=tool_index,
-                raw_arguments=function_arguments,
-            )
-        if call_id is not None and not isinstance(call_id, str):
-            raise ToolCallValidationError(
-                "tool_call_id_must_be_string",
-                reason_code="tool_call_id_must_be_string",
-                tool_name=function_name,
-                tool_index=tool_index,
-                raw_arguments=function_arguments,
-            )
+
+        # 解析 JSON 参数
+        text = function_arguments_str.strip()
+        arguments: dict[str, Serializable] = {}
+        if text:
+            try:
+                parsed = cast(object, json.loads(text))
+            except json.JSONDecodeError as exc:
+                raise ToolCallValidationError(
+                    "tool_call_arguments_must_be_valid_json",
+                    reason_code="tool_call_arguments_must_be_valid_json",
+                    tool_name=name,
+                    tool_index=tool_index,
+                    raw_arguments=text,
+                ) from exc
+
+            if not isinstance(parsed, Mapping):
+                raise ToolCallValidationError(
+                    "tool_call_arguments_must_be_object",
+                    reason_code="tool_call_arguments_must_be_object",
+                    tool_name=name,
+                    tool_index=tool_index,
+                    raw_arguments=text,
+                )
+            arguments = cast(dict[str, Serializable], parsed)
+
         return ToolInvocation(
-            id=call_id,
+            id=item.id,
             function=ToolCallFunction(
-                name=function_name.strip(),
-                arguments=function_arguments,
+                name=name,
+                arguments=arguments,
             ),
             type="function",
         )
-
-    def _parse_tool_arguments(
-        self,
-        arguments: str,
-        *,
-        tool_name: str,
-        tool_index: int,
-    ) -> dict[str, object]:
-        text = arguments.strip()
-        if not text:
-            return {}
-        try:
-            parsed = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ToolCallValidationError(
-                "tool_call_arguments_must_be_valid_json",
-                reason_code="tool_call_arguments_must_be_valid_json",
-                tool_name=tool_name,
-                tool_index=tool_index,
-                raw_arguments=arguments,
-            ) from exc
-        if not isinstance(parsed, Mapping):
-            raise ToolCallValidationError(
-                "tool_call_arguments_must_be_object",
-                reason_code="tool_call_arguments_must_be_object",
-                tool_name=tool_name,
-                tool_index=tool_index,
-                raw_arguments=arguments,
-            )
-        return dict(parsed)
-
-    def _validate_payload_by_schema(
-        self,
-        payload: dict[str, object],
-        schema: Mapping[str, object],
-    ) -> str | None:
-        required = schema.get("required")
-        if isinstance(required, list):
-            for key in required:
-                if isinstance(key, str) and key not in payload:
-                    return f"missing_required_field:{key}"
-        properties = schema.get("properties")
-        if isinstance(properties, Mapping):
-            for key, prop in properties.items():
-                if key not in payload:
-                    continue
-                if not isinstance(key, str) or not isinstance(prop, Mapping):
-                    continue
-                expected = prop.get("type")
-                if expected is None:
-                    continue
-                if not self._matches_json_type(payload[key], expected):
-                    return f"invalid_field_type:{key}:{expected}"
-        return None
-
-    def _matches_json_type(self, value: object, expected_type: object) -> bool:
-        if isinstance(expected_type, list):
-            return any(self._matches_json_type(value, item) for item in expected_type)
-        if expected_type == "string":
-            return isinstance(value, str)
-        if expected_type == "number":
-            return isinstance(value, (int, float)) and not isinstance(value, bool)
-        if expected_type == "integer":
-            return isinstance(value, int) and not isinstance(value, bool)
-        if expected_type == "boolean":
-            return isinstance(value, bool)
-        if expected_type == "object":
-            return isinstance(value, dict)
-        if expected_type == "array":
-            return isinstance(value, list)
-        if expected_type == "null":
-            return value is None
-        return True
-
-    def _schema_name(self, schema: type[T] | Mapping[str, object]) -> str | None:
-        if isinstance(schema, type) and issubclass(schema, BaseModel):
-            return schema.__name__
-        return None
-
-
-# 为了保持向下兼容，保留原始函数作为代理（可选，但推荐在迁移期间保留）
-_default_parser = ModelOutputParser()
-
-def parse_message_content(*args, **kwargs):
-    return _default_parser.parse_message_content(*args, **kwargs)
-
-def convert_litellm_tool_calls(*args, **kwargs):
-    return _default_parser.convert_litellm_tool_calls(*args, **kwargs)
-

@@ -5,10 +5,10 @@ from ..contracts.protocols import HotMemoryProtocol
 from ..backends.in_memory import InMemoryHotMemoryStore
 from ..backends.redis_store import RedisHotMemoryStore
 from ..backends.jsonl_store import JSONLHotMemoryStore
-from src.qfaos.config import QFAConfig
+import src.qfaos.config as Config
 
 
-def create_store(config: QFAConfig.Memory | None = None) -> HotMemoryProtocol:
+def create_store(config: Config.Memory | None = None) -> HotMemoryProtocol:
     """
     根据配置创建存储后端，支持自动降级。
     

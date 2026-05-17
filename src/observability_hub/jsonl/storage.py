@@ -34,6 +34,12 @@ class JSONLStorageEngine:
         主文件：<log_dir>/debug_trace.jsonl
         备份：  <log_dir>/debug_trace.jsonl.1 ~ debug_trace.jsonl.<backup_count>
     """
+    log_dir: Path
+    log_file: Path
+    max_bytes: int
+    backup_count: int
+    _lock: threading.Lock
+
     def __init__(self, log_dir: str = "logs", max_bytes: int = 10 * 1024 * 1024, backup_count: int = 5):
         self.log_dir = Path(log_dir)
         # 确保日志目录存在，parents=True 支持多级目录，exist_ok=True 避免已存在时报错
@@ -62,7 +68,6 @@ class JSONLStorageEngine:
                 "trace_id": record.trace_id,           # 请求链路唯一标识
                 "level": record.level.value,           # 日志级别（枚举值转字符串）
                 "payload": record.payload,             # 原始载荷（可能是 dict/str/任意对象）
-                "payload_type": record.payload_type,   # 载荷类型描述字符串
                 "timestamp_ms": record.timestamp_ms    # 毫秒级时间戳
             }
             # ensure_ascii=False 保证中文等非 ASCII 字符直接输出，不转义为 \uXXXX
@@ -73,7 +78,7 @@ class JSONLStorageEngine:
                 self._rotate_if_needed()
                 # 以追加模式（"a"）打开文件，每次调用只添加一行，不覆盖已有内容
                 with open(self.log_file, "a", encoding="utf-8") as f:
-                    f.write(line)
+                    _ = f.write(line)
         except Exception as exc:
             # 写入或轮转失败时降级处理：只记录错误日志，不抛异常，避免影响主业务流程
             logger.error(

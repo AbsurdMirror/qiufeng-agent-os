@@ -4,7 +4,9 @@
 P0.5 T2 阶段：内部已重组至子目录，本文件只从新路径聚合导出。
 """
 from .bootstrap import initialize
+from .context.execution_context import ExecutionContext, SessionExecutionContext
 from .runtime.base_orchestrator import BaseOrchestrator
+from .runtime.simple_orchestrator import SimpleOrchestrator
 from .registry.agent_registry import (
     AgentCapabilityMap,
     AgentIdentity,
@@ -13,12 +15,10 @@ from .registry.agent_registry import (
     AgentSpec,
     InMemoryAgentRegistry,
 )
-from .contracts import (
+from src.domain.capabilities import (
     CapabilityDescription,
-    CapabilityHub,
     CapabilityRequest,
     CapabilityResult,
-    NullCapabilityHub,
 )
 from .exports import OrchestrationEngineExports
 from .context.runtime_context import RuntimeContext
@@ -33,15 +33,16 @@ __all__ = [
     "AgentSpec",
     "InMemoryAgentRegistry",
     "BaseOrchestrator",
+    "SimpleOrchestrator",
     "CapabilityDescription",
-    "CapabilityHub",
     "CapabilityRequest",
     "CapabilityResult",
-    "NullCapabilityHub",
+    "ExecutionContext",
     "RuntimeContext",
     "LangGraphRuntime",
     "LangGraphExecutable",
     "OrchestrationEngineExports",
+    "SessionExecutionContext",
     "StateContextManager",
     "initialize",
 ]

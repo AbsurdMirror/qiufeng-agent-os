@@ -8,14 +8,14 @@ from src.channel_gateway.channels.feishu.sender import FeishuAsyncSender
 from src.channel_gateway.channels.feishu.webhook import receive_feishu_webhook
 from src.channel_gateway.core.nonebot_runtime import initialize_nonebot2
 from src.channel_gateway.core.session.context import session_context_controller
-from src.qfaos.config import QFAConfig
+import src.qfaos.config as config
 from src.observability_hub.exports import ObservabilityHubExports
 
 def initialize(
+    observability: ObservabilityHubExports,
     host: str,
     port: int,
-    feishu_settings: QFAConfig.Channel.Feishu | None = None,
-    observability: ObservabilityHubExports | None = None,
+    feishu_settings: config.channel.Feishu | None = None,
 ) -> ChannelGatewayExports:
     """
     渠道适配层 (Channel Gateway) 的初始化引导函数。

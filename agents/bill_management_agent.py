@@ -6,31 +6,24 @@ import argparse
 from contextvars import ContextVar
 from datetime import datetime
 from dataclasses import dataclass
-from typing import List, Dict, Any, Optional, Annotated
+from typing import Annotated, cast
+from collections.abc import Mapping
+from pydantic import Field
 
 # 将项目根目录添加到 sys.path
 sys.path.append(str(Path(__file__).parent.parent))
 
-from pydantic import Field
-from src.qfaos import QFAConfig, QFAEnum, QFAOS, qfaos_pytool, QFAEvent, QFAExecutionContext, QFASessionContext
+from src.qfaos import QFAOS
+import src.qfaos.config as Config
+from src.domain.types import Serializable
+from src.domain.orchestration import ExecutionEvent
 from src.domain.errors import format_user_facing_error
-from src.domain.models import ModelMessage
-from src.domain.translators import (
-    build_user_context_block,
-    build_assistant_answer_block,
-    build_tool_interaction_block,
-)
+from src.orchestration_engine.context.execution_context import ExecutionContext, SessionExecutionContext
 from src.observability_hub.cli.tailer import CLILogTailer
 from pytools.baidu_ocr_tool import BaiduOCRTool
 
-
-def _tool_success(data: Any = None, message: str = "ok") -> Dict[str, Any]:
-    return {"ok": True, "message": message, "data": data}
-
-
-def _tool_error(error: Exception, code: str = "TOOL_ERROR") -> Dict[str, Any]:
-    return {"ok": False, "code": code, "error": str(error)}
-
+def _tool_error(error: Exception | str, code: str = "TOOL_ERROR") -> dict[str, Serializable]:
+    return {"code": code, "error": str(error)}
 
 @dataclass
 class BillCardItem:
@@ -38,13 +31,13 @@ class BillCardItem:
     category: str
     date: str
     amount: float
-    remark: Optional[str]
+    remark: str | None
 
 
 class BillManager:
     def __init__(self, db_path: str = "bills.db"):
-        self.db_path = db_path
-        self.lock = threading.Lock()
+        self.db_path: str = db_path
+        self.lock: threading.Lock = threading.Lock()
         self._init_db()
 
     def _init_db(self):
@@ -52,16 +45,16 @@ class BillManager:
             with sqlite3.connect(self.db_path) as conn:
                 cursor = conn.cursor()
                 # 开启外键约束支持
-                cursor.execute("PRAGMA foreign_keys = ON")
+                _ = cursor.execute("PRAGMA foreign_keys = ON")
                 # 创建分类表
-                cursor.execute('''
+                _ = cursor.execute('''
                     CREATE TABLE IF NOT EXISTS categories (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         name TEXT NOT NULL UNIQUE
                     )
                 ''')
                 # 创建账单表
-                cursor.execute('''
+                _ = cursor.execute('''
                     CREATE TABLE IF NOT EXISTS bills (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         category TEXT NOT NULL,
@@ -75,7 +68,7 @@ class BillManager:
                 # 初始化默认分类
                 default_categories = ["日常", "大件", "旅游", "未分类"]
                 for cat in default_categories:
-                    cursor.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (cat,))
+                    _ = cursor.execute("INSERT OR IGNORE INTO categories (name) VALUES (?)", (cat,))
                 
                 conn.commit()
 
@@ -85,8 +78,8 @@ class BillManager:
             with self.lock:
                 with sqlite3.connect(self.db_path) as conn:
                     cursor = conn.cursor()
-                    cursor.execute("PRAGMA foreign_keys = ON")
-                    cursor.execute("INSERT INTO categories (name) VALUES (?)", (name,))
+                    _ = cursor.execute("PRAGMA foreign_keys = ON")
+                    _ = cursor.execute("INSERT INTO categories (name) VALUES (?)", (name,))
                     conn.commit()
                     return True
         except sqlite3.IntegrityError:
@@ -96,33 +89,33 @@ class BillManager:
         with self.lock:
             with sqlite3.connect(self.db_path) as conn:
                 cursor = conn.cursor()
-                cursor.execute("PRAGMA foreign_keys = ON")
-                cursor.execute("DELETE FROM categories WHERE name = ?", (name,))
+                _ = cursor.execute("PRAGMA foreign_keys = ON")
+                _ = cursor.execute("DELETE FROM categories WHERE name = ?", (name,))
                 conn.commit()
                 return cursor.rowcount > 0
 
-    def list_categories(self) -> List[str]:
+    def list_categories(self) -> list[str]:
         with self.lock:
             with sqlite3.connect(self.db_path) as conn:
                 cursor = conn.cursor()
-                cursor.execute("SELECT name FROM categories")
-                return [row[0] for row in cursor.fetchall()]
+                _ = cursor.execute("SELECT name FROM categories")
+                return [row[0] for row in cast(list[list[str]], cursor.fetchall())]
 
     def _category_exists(self, category: str) -> bool:
         with sqlite3.connect(self.db_path) as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT 1 FROM categories WHERE name = ? LIMIT 1", (category,))
+            _ = cursor.execute("SELECT 1 FROM categories WHERE name = ? LIMIT 1", (category,))
             return cursor.fetchone() is not None
 
     @staticmethod
     def _validate_date(date: str) -> None:
         try:
-            datetime.strptime(date, "%Y-%m-%d")
+            _ = datetime.strptime(date, "%Y-%m-%d")
         except ValueError as exc:
             raise ValueError("date 格式必须为 YYYY-MM-DD") from exc
 
     # --- 账单管理 ---
-    def add_bill(self, category: str, amount: float, date: str, remark: str = None) -> int:
+    def add_bill(self, category: str, amount: float, date: str, remark: str = "") -> int:
         if not date:
             raise ValueError("date 参数不能为空，且必须为 YYYY-MM-DD")
         self._validate_date(date)
@@ -133,22 +126,23 @@ class BillManager:
             with self.lock:
                 with sqlite3.connect(self.db_path) as conn:
                     cursor = conn.cursor()
-                    cursor.execute("PRAGMA foreign_keys = ON")
-                    cursor.execute(
+                    _ = cursor.execute("PRAGMA foreign_keys = ON")
+                    _ = cursor.execute(
                         "INSERT INTO bills (category, date, amount, remark) VALUES (?, ?, ?, ?)",
                         (category, date, amount, remark)
                     )
                     conn.commit()
+                    assert cursor.lastrowid is not None
                     return cursor.lastrowid
         except sqlite3.IntegrityError as exc:
             raise ValueError(f"写入账单失败: {exc}") from exc
         except sqlite3.Error as exc:
             raise RuntimeError(f"数据库错误(add_bill): {exc}") from exc
 
-    def update_bill(self, bill_id: int, category: str = None, amount: float = None, date: str = None, remark: str = None) -> bool:
-        updates = []
-        params = []
-        if category:
+    def update_bill(self, bill_id: int, category: str|None = None, amount: float|None = None, date: str|None = None, remark: str|None = None) -> bool:
+        updates: list[str] = []
+        params: list[object] = []
+        if category is not None:
             if not self._category_exists(category):
                 raise ValueError(f"分类不存在: {category}")
             updates.append("category = ?")
@@ -174,8 +168,8 @@ class BillManager:
             with self.lock:
                 with sqlite3.connect(self.db_path) as conn:
                     cursor = conn.cursor()
-                    cursor.execute("PRAGMA foreign_keys = ON")
-                    cursor.execute(query, tuple(params))
+                    _ = cursor.execute("PRAGMA foreign_keys = ON")
+                    _ = cursor.execute(query, tuple(params))
                     conn.commit()
                     return cursor.rowcount > 0
         except sqlite3.IntegrityError as exc:
@@ -188,29 +182,29 @@ class BillManager:
             with self.lock:
                 with sqlite3.connect(self.db_path) as conn:
                     cursor = conn.cursor()
-                    cursor.execute("DELETE FROM bills WHERE id = ?", (bill_id,))
+                    _ = cursor.execute("DELETE FROM bills WHERE id = ?", (bill_id,))
                     conn.commit()
                     return cursor.rowcount > 0
         except sqlite3.Error as exc:
             raise RuntimeError(f"数据库错误(delete_bill): {exc}") from exc
 
-    def get_bill_by_id(self, bill_id: int) -> Optional[Dict[str, Any]]:
+    def get_bill_by_id(self, bill_id: int) -> dict[str, Serializable] | None:
         try:
             with self.lock:
                 with sqlite3.connect(self.db_path) as conn:
                     conn.row_factory = sqlite3.Row
                     cursor = conn.cursor()
-                    cursor.execute("SELECT id, category, date, amount, remark FROM bills WHERE id = ?", (bill_id,))
-                    row = cursor.fetchone()
+                    _ = cursor.execute("SELECT id, category, date, amount, remark FROM bills WHERE id = ?", (bill_id,))
+                    row = cast(dict[str, Serializable], cursor.fetchone())
                     return dict(row) if row else None
         except sqlite3.Error as exc:
             raise RuntimeError(f"数据库错误(get_bill_by_id): {exc}") from exc
 
     # --- 筛选与统计 ---
-    def query_bills(self, start_date: str = None, end_date: str = None, category: str = None, 
-                    min_amount: float = None, max_amount: float = None) -> List[Dict[str, Any]]:
+    def query_bills(self, start_date: str|None = None, end_date: str|None = None, category: str|None = None, 
+                    min_amount: float|None = None, max_amount: float|None = None) -> list[dict[str, Serializable]]:
         query = "SELECT id, category, date, amount, remark FROM bills WHERE 1=1"
-        params = []
+        params: list[object] = []
         
         if start_date:
             query += " AND date >= ?"
@@ -233,15 +227,15 @@ class BillManager:
                 with sqlite3.connect(self.db_path) as conn:
                     conn.row_factory = sqlite3.Row
                     cursor = conn.cursor()
-                    cursor.execute(query, tuple(params))
-                    return [dict(row) for row in cursor.fetchall()]
+                    _ = cursor.execute(query, tuple(params))
+                    return [dict(row) for row in cast(list[dict[str, Serializable]], cursor.fetchall())]
         except sqlite3.Error as exc:
             raise RuntimeError(f"数据库错误(query_bills): {exc}") from exc
 
-    def get_statistics(self, start_date: str = None, end_date: str = None, category: str = None,
-                       min_amount: float = None, max_amount: float = None) -> Dict[str, Any]:
+    def get_statistics(self, start_date: str|None = None, end_date: str|None = None, category: str|None = None,
+                       min_amount: float|None = None, max_amount: float|None = None) -> Mapping[str, Serializable]:
         query = "SELECT category, SUM(amount) as total_amount, COUNT(*) as count FROM bills WHERE 1=1"
-        params = []
+        params: list[object] = []
         
         if start_date:
             query += " AND date >= ?"
@@ -266,13 +260,13 @@ class BillManager:
                 with sqlite3.connect(self.db_path) as conn:
                     conn.row_factory = sqlite3.Row
                     cursor = conn.cursor()
-                    cursor.execute(query, tuple(params))
-                    rows = cursor.fetchall()
+                    _ = cursor.execute(query, tuple(params))
+                    rows = cast(list[dict[str, Serializable]], cursor.fetchall())
                     
                     stats = {
                         "by_category": [dict(row) for row in rows],
-                        "total_sum": sum(row["total_amount"] for row in rows),
-                        "total_count": sum(row["count"] for row in rows)
+                        "total_sum": sum(cast(float, row["total_amount"]) for row in rows),
+                        "total_count": sum(cast(int, row["count"]) for row in rows)
                     }
                     return stats
         except sqlite3.Error as exc:
@@ -280,39 +274,57 @@ class BillManager:
 
 # --- Agent 脚本主体 ---
 
-# 1. 创建 QFAOS 实例
-agent = QFAOS()
 base_dir = Path(__file__).parent
 
-# 2. 飞书渠道配置初始化
+# 1. 飞书渠道配置初始化
 feishu_secret_path = base_dir / "feishu_secret"
 feishu_secret = feishu_secret_path.read_text(encoding="utf-8").strip()
+feishu_id_path = base_dir / "feishu_id"
+feishu_id = feishu_id_path.read_text(encoding="utf-8").strip()
 
-feishu_cfg = QFAConfig.Channel.Feishu(
-    app_id="cli_a93a9efeb378dbd9",
+feishu_cfg = Config.channel.Feishu(
+    app_id=feishu_id,
     app_secret=feishu_secret,
-    mode=QFAEnum.Feishu.Mode.long_connection,
+    mode=Config.channel.feishu.Mode.LongConnection, # 使用枚举值
 )
-agent.register_channel(QFAEnum.Channel.Feishu, feishu_cfg)
 
-# 3. MiniMax 模型配置初始化
+# 2. MiniMax 模型配置初始化
 minimax_api_key_path = base_dir / "minimax_api_key"
 minimax_api_key = minimax_api_key_path.read_text(encoding="utf-8").strip()
 
-minimax_cfg = QFAConfig.Model.MiniMax(
+minimax_cfg = Config.model.MiniMax(
     model_name="minimax/MiniMax-M2.7",
     api_key=minimax_api_key,
     base_url="https://api.minimaxi.com/v1",
 )
-agent.register_model(QFAEnum.Model.MiniMax, minimax_cfg)
 
-# --- 全局上下文管理 ---
-_current_session_ctx: ContextVar[Optional[Any]] = ContextVar("_current_session_ctx", default=None)
+# 3. 记忆与观测配置
+memory_cfg = Config.memory.Memory(
+    backend=Config.memory.Backend.InMemory,
+)
 
-# 4. 账单管理工具实例化
+log_cfg = Config.observability.Jsonl(
+    log_dir="./bill_agent_logs",
+)
+
+# 4. 组装总配置并创建 QFAOS 实例
+config = Config.QFAConfig(
+    channel=feishu_cfg,
+    models=[minimax_cfg],
+    memory=memory_cfg,
+    observability=log_cfg,
+    tools=Config.tools.Pytool(enable=True)
+)
+agent = QFAOS(config)
+
+# --- 全局会话跟踪 (用于工具卡片发送) ---
+_current_session_ctx: ContextVar[SessionExecutionContext | None] = ContextVar("_current_session_ctx", default=None)
+has_inject_system_prompt_sessions: set[str] = set()
+
+# 4. 业务组件实例化
 bill_manager = BillManager(db_path=str(base_dir / "bills.db"))
 
-# 5. 百度 OCR 工具实例化
+# 百度 OCR 工具实例化
 baidu_api_key = (base_dir / "baidu_ocr_api_key").read_text(encoding="utf-8").strip()
 baidu_secret_key = (base_dir / "baidu_ocr_secret_key").read_text(encoding="utf-8").strip()
 ocr_tool = BaiduOCRTool(api_key=baidu_api_key, secret_key=baidu_secret_key)
@@ -321,7 +333,7 @@ async def _send_tool_card(tool_name: str, tool_desc: str, tool_msg: str) -> None
     """发送工具调用的飞书卡片消息。"""
     session = _current_session_ctx.get()
     if session:
-        await session.send_feishu_card_message(
+        _ = await session.send_feishu_card_message(
             template_id="AAqeKTOLQ5WlC",
             template_variable={
                 "tool_name": tool_name,
@@ -333,37 +345,37 @@ async def _send_tool_card(tool_name: str, tool_desc: str, tool_msg: str) -> None
 # 5. 定义账单管理工具 (pytools)
 # 注意：仅将账单操作工具暴露给 AI 模型，分类管理工具 (add_category, delete_category) 仅通过 CLI 使用。
 
-@qfaos_pytool(id="list_categories")
-async def list_categories() -> Annotated[Dict[str, Any], Field(description="包含分类列表的响应对象")]:
+@agent.pytool(tool_id="list_categories")
+async def list_categories() -> Annotated[Serializable, Field(description="包含分类列表的响应对象")]:
     """获取所有已定义的账单分类列表。"""
     try:
         categories = bill_manager.list_categories()
         await _send_tool_card("list_categories", "获取所有账单分类", ", ".join(categories))
-        return _tool_success({"categories": categories})
+        return {"categories": categories}
     except Exception as e:
         return _tool_error(e, code="LIST_CATEGORIES_FAILED")
 
 
-@qfaos_pytool(id="get_today_date")
-async def get_today_date() -> Annotated[Dict[str, Any], Field(description="包含今日日期的响应对象")]:
+@agent.pytool(tool_id="get_today_date")
+async def get_today_date() -> Annotated[Serializable, Field(description="包含今日日期的响应对象")]:
     """返回今天的日期（YYYY-MM-DD）。"""
     try:
         today = datetime.now().strftime("%Y-%m-%d")
         weekday = datetime.now().strftime("%A")
         
         await _send_tool_card("get_today_date", "获取当前标准日期", f"`{today}, 星期{weekday}`")
-        return _tool_success({"today": f"{today}, 星期{weekday}"})
+        return f"{today}, 星期{weekday}"
     except Exception as e:
         return _tool_error(e, code="GET_TODAY_DATE_FAILED")
 
 
-@qfaos_pytool(id="add_bill")
+@agent.pytool(tool_id="add_bill")
 async def add_bill(
     category: Annotated[str, Field(description="账单分类")],
     amount: Annotated[float, Field(description="账单金额")],
     date: Annotated[str, Field(description="账单日期，格式为 YYYY-MM-DD")],
-    remark: Annotated[Optional[str], Field(description="备注信息")] = None
-) -> Annotated[Dict[str, Any], Field(description="账单添加操作的结果")]:
+    remark: Annotated[str, Field(description="备注信息")] = ""
+) -> Annotated[Serializable, Field(description="账单添加操作的结果")]:
     """添加一条新的账单记录。"""
     try:
         bill_id = bill_manager.add_bill(category, amount, date, remark)
@@ -377,18 +389,18 @@ async def add_bill(
             f"| ID | `{bill_id}` |"
         )
         await _send_tool_card("add_bill", "录入单笔消费账单", table_msg)
-        return _tool_success({"bill_id": bill_id}, message="账单添加成功")
+        return f"done, bill_id: {bill_id}"
     except Exception as e:
         return _tool_error(e, code="ADD_BILL_FAILED")
 
-@qfaos_pytool(id="update_bill")
+@agent.pytool(tool_id="update_bill")
 async def update_bill(
     bill_id: Annotated[int, Field(description="要修改的账单 ID")],
-    category: Annotated[Optional[str], Field(description="新的分类")] = None,
-    amount: Annotated[Optional[float], Field(description="新的金额")] = None,
-    date: Annotated[Optional[str], Field(description="新的日期")] = None,
-    remark: Annotated[Optional[str], Field(description="新的备注")] = None
-) -> Annotated[Dict[str, Any], Field(description="账单修改操作的结果")]:
+    category: Annotated[str | None, Field(description="新的分类")] = None,
+    amount: Annotated[float | None, Field(description="新的金额")] = None,
+    date: Annotated[str | None, Field(description="新的日期")] = None,
+    remark: Annotated[str | None, Field(description="新的备注")] = None
+) -> Annotated[Serializable, Field(description="账单修改操作的结果")]:
     """根据 ID 修改已有账单的信息。"""
     try:
         updated = bill_manager.update_bill(bill_id, category, amount, date, remark)
@@ -408,15 +420,15 @@ async def update_bill(
             "\n".join(updates_in_md)
         )
             
-        return _tool_success({"updated": True}, message="账单修改成功")
+        return "updated success"
     except Exception as e:
         return _tool_error(e, code="UPDATE_BILL_FAILED")
 
 
-@qfaos_pytool(id="delete_bill")
+@agent.pytool(tool_id="delete_bill")
 async def delete_bill(
     bill_id: Annotated[int, Field(description="要删除的账单 ID")]
-) -> Annotated[Dict[str, Any], Field(description="账单删除操作的结果")]:
+) -> Annotated[Serializable, Field(description="账单删除操作的结果")]:
     """根据 ID 删除一条账单记录。"""
     try:
         bill = bill_manager.get_bill_by_id(bill_id)
@@ -436,15 +448,15 @@ async def delete_bill(
         )
         await _send_tool_card("delete_bill", "删除指定账单记录", table_msg)
             
-        return _tool_success({"deleted": True}, message="账单删除成功")
+        return "deleted success"
     except Exception as e:
         return _tool_error(e, code="DELETE_BILL_FAILED")
 
 
-@qfaos_pytool(id="get_bill_by_id")
+@agent.pytool(tool_id="get_bill_by_id")
 async def get_bill_by_id(
     bill_id: Annotated[int, Field(description="账单 ID")]
-) -> Annotated[Dict[str, Any], Field(description="包含账单详情的响应对象")]:
+) -> Annotated[Serializable, Field(description="包含账单详情的响应对象")]:
     """根据 ID 获取单条账单的详细信息。"""
     try:
         bill = bill_manager.get_bill_by_id(bill_id)
@@ -462,19 +474,19 @@ async def get_bill_by_id(
         )
         await _send_tool_card("get_bill_by_id", "查询账单详细信息", table_msg)
             
-        return _tool_success({"bill": bill})
+        return {"bill": bill}
     except Exception as e:
         return _tool_error(e, code="GET_BILL_FAILED")
 
 
-@qfaos_pytool(id="query_bills")
+@agent.pytool(tool_id="query_bills")
 async def query_bills(
-    start_date: Annotated[Optional[str], Field(description="起始日期")] = None,
-    end_date: Annotated[Optional[str], Field(description="结束日期")] = None,
-    category: Annotated[Optional[str], Field(description="账单分类")] = None,
-    min_amount: Annotated[Optional[float], Field(description="最小金额")] = None,
-    max_amount: Annotated[Optional[float], Field(description="最大金额")] = None
-) -> Annotated[Dict[str, Any], Field(description="包含筛选出的账单列表的响应对象")]:
+    start_date: Annotated[str | None, Field(description="起始日期")] = None,
+    end_date: Annotated[str | None, Field(description="结束日期")] = None,
+    category: Annotated[str | None, Field(description="账单分类")] = None,
+    min_amount: Annotated[float | None, Field(description="最小金额")] = None,
+    max_amount: Annotated[float | None, Field(description="最大金额")] = None
+) -> Annotated[Serializable, Field(description="包含筛选出的账单列表的响应对象")]:
     """根据日期范围、分类、金额范围等条件筛选账单。"""
     try:
         bills = bill_manager.query_bills(start_date, end_date, category, min_amount, max_amount)
@@ -489,19 +501,19 @@ async def query_bills(
         ]
         await _send_tool_card("query_bills", "按条件筛选账单", "\n".join(filter_info))
             
-        return _tool_success({"bills": bills})
+        return {"bills": bills}
     except Exception as e:
         return _tool_error(e, code="QUERY_BILLS_FAILED")
 
 
-@qfaos_pytool(id="get_statistics")
+@agent.pytool(tool_id="get_statistics")
 async def get_statistics(
-    start_date: Annotated[Optional[str], Field(description="起始日期")] = None,
-    end_date: Annotated[Optional[str], Field(description="结束日期")] = None,
-    category: Annotated[Optional[str], Field(description="账单分类")] = None,
-    min_amount: Annotated[Optional[float], Field(description="最小金额")] = None,
-    max_amount: Annotated[Optional[float], Field(description="最大金额")] = None
-) -> Annotated[Dict[str, Any], Field(description="包含统计分析数据的响应对象")]:
+    start_date: Annotated[str | None, Field(description="起始日期")] = None,
+    end_date: Annotated[str | None, Field(description="结束日期")] = None,
+    category: Annotated[str | None, Field(description="账单分类")] = None,
+    min_amount: Annotated[float | None, Field(description="最小金额")] = None,
+    max_amount: Annotated[float | None, Field(description="最大金额")] = None
+) -> Annotated[Serializable, Field(description="包含统计分析数据的响应对象")]:
     """统计指定范围内的账单数据（总和、条数及按分类统计）。"""
     try:
         stats = bill_manager.get_statistics(start_date, end_date, category, min_amount, max_amount)
@@ -517,15 +529,15 @@ async def get_statistics(
         ]
         await _send_tool_card("get_statistics", "统计账单支出数据", "\n".join(stat_info))
             
-        return _tool_success({"statistics": stats})
+        return {"statistics": stats}
     except Exception as e:
         return _tool_error(e, code="GET_STATISTICS_FAILED")
 
 
-@qfaos_pytool(id="send_bill_card")
+@agent.pytool(tool_id="send_bill_card")
 async def send_bill_card(
-    bills: Annotated[List[BillCardItem], Field(description="账单明细列表，每项为 BillCardItem（包含 id, category, date, amount, remark）")]
-) -> Annotated[Dict[str, Any], Field(description="卡片发送操作的结果")]:
+    bills: Annotated[list[BillCardItem], Field(description="账单明细列表，每项为 BillCardItem（包含 id, category, date, amount, remark）")]
+) -> Annotated[Serializable, Field(description="卡片发送操作的结果")]:
     """将账单明细以美观的飞书卡片形式发送给用户。"""
     try:
         session = _current_session_ctx.get()
@@ -533,11 +545,11 @@ async def send_bill_card(
             return _tool_error(RuntimeError("Session context not found"))
 
         if not bills:
-            await session.send_message(QFAEnum.Channel.Feishu, "没有找到符合条件的账单。")
-            return _tool_success(message="No bills to send")
+            _ = await session.send_message(Config.Channel.Feishu, "没有找到符合条件的账单。")
+            return "No bills to send"
 
         total_sum = sum(b.amount for b in bills)
-        formatted_bills = []
+        formatted_bills: list[dict[str, Serializable]] = []
         for b in bills:
             formatted_bills.append({
                 "date": b.date,
@@ -556,45 +568,21 @@ async def send_bill_card(
         # 写死 Template ID
         template_id = "AAqezhmtrTuZ0" 
 
-        await session.send_feishu_card_message(
+        _ = await session.send_feishu_card_message(
             template_id=template_id,
             template_variable=template_variable
         )
         
-        return _tool_success(message="账单卡片发送成功")
+        return "账单卡片发送成功"
     except Exception as e:
         return _tool_error(e, code="SEND_BILL_CARD_FAILED")
 
 
-# 6. 注册工具到 Agent
-agent.register_pytool(list_categories)
-agent.register_pytool(get_today_date)
-agent.register_pytool(add_bill)
-agent.register_pytool(update_bill)
-agent.register_pytool(delete_bill)
-agent.register_pytool(get_bill_by_id)
-agent.register_pytool(query_bills)
-agent.register_pytool(get_statistics)
-agent.register_pytool(send_bill_card)
-
-# 7. 注册记忆策略与观测 log 策略
-memory_cfg = QFAConfig.Memory(
-    backend=QFAEnum.Memory.Backend.jsonl,
-)
-agent.register_memory(memory_cfg)
-
-log_cfg = QFAConfig.Observability.Log(
-    jsonl_log_dir="./bill_agent_logs",
-)
-agent.register_observability_log(log_cfg)
-
-has_inject_system_prompt_sessions: set[str] = set()
-system_prompt_date_by_session: dict[str, str] = {} #注入的日期
-
-# 8. 注册 Agent 编排流程 (custom_execute)
+# 6. 注册 Agent 编排流程 (custom_execute)
 @agent.custom_execute
-async def execute(event:QFAEvent, ctx:QFAExecutionContext) -> None:
-
+async def execute(event: ExecutionEvent, ctx: ExecutionContext) -> None:
+    """账单管理智能体核心编排逻辑。"""
+    
     system_prompt = f"""
     你是一个极简、高效的账单管理助手。你具备以下自动化处理能力：
     1. **主动询问**：如果用户提供的账单信息不完整（如缺少金额），请主动询问用户。
@@ -613,44 +601,32 @@ async def execute(event:QFAEvent, ctx:QFAExecutionContext) -> None:
     今天的日期是: {datetime.now().strftime("%Y-%m-%d")}, 星期{datetime.now().strftime("%A")}
     """
     session_ctx = ctx.get_session_ctx(event.session_id)
+    
+    # 注入系统提示词
     if event.session_id not in has_inject_system_prompt_sessions:
         # 使用 set_system_prompt 以确保系统提示词不被裁剪
         await session_ctx.set_system_prompt(system_prompt)
-        system_prompt_date_by_session[event.session_id] = datetime.now().strftime("%Y-%m-%d")
         has_inject_system_prompt_sessions.add(event.session_id)
-    else:
-        # 日期有变化，需要更新系统提示词 (source="base_prompt" 会覆盖旧的)
-        today = datetime.now().strftime("%Y-%m-%d")
-        if system_prompt_date_by_session[event.session_id] != today:
-            # 也可以使用不同的 source 或直接覆盖 base_prompt
-            # 这里选择覆盖 base_prompt 以保持简洁
-            await session_ctx.set_system_prompt(system_prompt)
-            system_prompt_date_by_session[event.session_id] = today
 
+    # 设置当前会话上下文，供工具使用
     token = _current_session_ctx.set(session_ctx)
     try:
-        await _do_execute(event, session_ctx)
+        await _run_orchestration(event, session_ctx)
     finally:
         _current_session_ctx.reset(token)
 
-async def _do_execute(event:QFAEvent, session_ctx: QFASessionContext) -> None:
-    session_ctx.record(
-        "bill.event.received",
-        {"channel": str(event.channel), "type": str(event.type), "session_id": event.session_id},
-        level="INFO",
-    )
-
-    if event.channel != QFAEnum.Channel.Feishu:
-        session_ctx.record("bill.event.ignored", {"reason": "unsupported_channel"}, level="DEBUG")
-        return
-
-    # --- 处理图片消息 (ImageMessage) ---
-    if event.type == QFAEnum.Event.ImageMessage:
+async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutionContext) -> None:
+    """执行具体的业务流逻辑。"""
+    
+    user_input = ""
+    
+    # --- 1. 处理输入 (TextMessage / ImageMessage) ---
+    if event.type == Config.channel.Event.TextMessage:
+        user_input = event.payload.strip()
+    elif event.type == Config.channel.Event.ImageMessage:
         image_key = event.payload
         session_ctx.record("bill.event.image", {"image_key": image_key}, level="INFO")
-        
-        await session_ctx.send_message(QFAEnum.Channel.Feishu, "收到图片，正在识别中...")
-        
+        _ = await session_ctx.send_message(Config.Channel.Feishu, "收到图片，正在识别中...")
         try:
             # 1. 下载图片
             local_path = await session_ctx.download_image(image_key)
@@ -659,31 +635,48 @@ async def _do_execute(event:QFAEvent, session_ctx: QFASessionContext) -> None:
             ocr_res = ocr_tool.recognize_text(image_path=local_path)
             
             if not ocr_res.get("success"):
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"图片识别失败: {ocr_res.get('error_msg')}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"图片识别失败: {ocr_res.get('error_msg')}")
                 return
             
-            words = [w.get("words", "") for w in ocr_res.get("words_result", [])]
+            words = [w.get("words", "") for w in cast(list[dict[str, str]], ocr_res.get("words_result", []))]
             ocr_text = "\n".join(words)
             
             session_ctx.record("bill.ocr.success", {"text_len": len(ocr_text)}, level="INFO")
             
             # 3. 将 OCR 结果拼接成用户提示词
             user_input = f"我上传了一张图片，根据图片内容处理一下。以下是 OCR 识别出的文字内容：\n\n{ocr_text}"
-            
         except Exception as e:
             session_ctx.record("bill.ocr.error", {"error": str(e)}, level="ERROR")
-            await session_ctx.send_message(QFAEnum.Channel.Feishu, f"处理图片时发生错误: {str(e)}")
+            _ = await session_ctx.send_message(Config.Channel.Feishu, f"处理图片出错: {str(e)}")
             return
-
-    # --- 处理文本消息 (TextMessage) ---
-    elif event.type == QFAEnum.Event.TextMessage:
-        user_input = event.payload.strip()
     else:
         session_ctx.record("bill.event.ignored", {"reason": "not_text_or_image_message"}, level="DEBUG")
         return
-    
-    # --- 命令行模式 (/开头) ---
+
+    # --- 2. 命令行模式支持 ---
     if user_input.startswith("/"):
+        await _handle_cli_command(user_input, session_ctx)
+        return
+
+    # --- 3. AI 模式 (利用 auto_call 简化 ReAct) ---
+    try:
+        model_output = await session_ctx.model_ask(
+            model_name="minimax/MiniMax-M2.7",
+            prompt=user_input,
+            all_tools=True,
+            auto_call=True
+        )
+        
+        if model_output.model_response.success:
+            answer = model_output.response_text or "抱歉，我未能生成有效的回复。"
+            _ = await session_ctx.send_message(Config.Channel.Feishu, answer.lstrip("\n"))
+        else:
+            _ = await session_ctx.send_message(Config.Channel.Feishu, f"模型执行失败: {model_output.model_response.repair_reason}")
+            
+    except Exception as e:
+        _ = await session_ctx.send_message(Config.Channel.Feishu, f"执行出错: {format_user_facing_error(e, summary='')}")
+
+async def _handle_cli_command(user_input: str, session_ctx: SessionExecutionContext) -> None:
         session_ctx.record("bill.mode.cli", {"input": user_input}, level="INFO")
         parts = user_input[1:].split()
         cmd = parts[0] if parts else ""
@@ -702,35 +695,36 @@ async def _do_execute(event:QFAEvent, session_ctx: QFASessionContext) -> None:
                       + "/get_statistics - 获取账单统计\n" \
                       + "/clear - 清除当前会话的上下文记忆\n" \
                       + "/help - 显示此帮助信息\n"
-            await session_ctx.send_message(QFAEnum.Channel.Feishu, help_text)
+            _ = await session_ctx.send_message(Config.Channel.Feishu, help_text)
             return
 
         # 完整的命令行映射逻辑
         try:
             if cmd == "clear":
-                await session_ctx.clear_history()
-                # 同时清除本地的系统提示词注入标记
-                if event.session_id in has_inject_system_prompt_sessions:
-                    has_inject_system_prompt_sessions.remove(event.session_id)
-                if event.session_id in system_prompt_date_by_session:
-                    del system_prompt_date_by_session[event.session_id]
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, "上下文记忆已清除。")
+                raise NotImplementedError("clear command is not implemented yet")
+                # await session_ctx.clear_history()
+                # # 同时清除本地的系统提示词注入标记
+                # if event.session_id in has_inject_system_prompt_sessions:
+                #     has_inject_system_prompt_sessions.remove(event.session_id)
+                # if event.session_id in system_prompt_date_by_session:
+                #     del system_prompt_date_by_session[event.session_id]
+                # _ = await session_ctx.send_message(Config.Channel.Feishu, "上下文记忆已清除。")
             elif cmd == "add_category" and len(args) >= 1:
                 res = bill_manager.add_category(args[0])
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"分类添加{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"分类添加{'成功' if res else '失败'}")
             elif cmd == "delete_category" and len(args) >= 1:
                 res = bill_manager.delete_category(args[0])
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"分类删除{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"分类删除{'成功' if res else '失败'}")
             elif cmd == "list_categories":
                 res = bill_manager.list_categories()
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"当前分类: {', '.join(res)}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"当前分类: {', '.join(res)}")
             elif cmd == "add_bill" and len(args) >= 3:
                 category = args[0]
                 amount = float(args[1])
                 date = args[2]
-                remark = args[3] if len(args) > 3 and args[3] != "-" else None
+                remark = args[3] if len(args) > 3 and args[3] != "-" else ""
                 res_id = bill_manager.add_bill(category, amount, date, remark)
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"账单添加成功，ID: {res_id}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单添加成功，ID: {res_id}")
             elif cmd == "update_bill" and len(args) >= 1:
                 bill_id = int(args[0])
                 category = args[1] if len(args) > 1 and args[1] != "-" else None
@@ -738,137 +732,39 @@ async def _do_execute(event:QFAEvent, session_ctx: QFASessionContext) -> None:
                 date = args[3] if len(args) > 3 and args[3] != "-" else None
                 remark = args[4] if len(args) > 4 and args[4] != "-" else None
                 res = bill_manager.update_bill(bill_id, category, amount, date, remark)
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"账单修改{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单修改{'成功' if res else '失败'}")
             elif cmd == "delete_bill" and len(args) >= 1:
                 res = bill_manager.delete_bill(int(args[0]))
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"账单删除{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单删除{'成功' if res else '失败'}")
             elif cmd == "get_bill" and len(args) >= 1:
                 res = bill_manager.get_bill_by_id(int(args[0]))
                 if res:
-                    await session_ctx.send_message(QFAEnum.Channel.Feishu, f"账单详情: {res}")
+                    _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单详情: {res}")
                 else:
-                    await session_ctx.send_message(QFAEnum.Channel.Feishu, "未找到该账单")
+                    _ = await session_ctx.send_message(Config.Channel.Feishu, "未找到该账单")
             elif cmd == "query_bills":
                 res = bill_manager.query_bills()
                 resp = "\n".join([f"ID:{b['id']} | {b['date']} | {b['category']} | {b['amount']} | {b['remark'] or ''}" for b in res])
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, resp or "暂无账单记录")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, resp or "暂无账单记录")
             elif cmd == "get_statistics":
                 res = bill_manager.get_statistics()
                 resp = f"总额: {res['total_sum']}, 总笔数: {res['total_count']}\n分类统计: "
-                resp += ", ".join([f"{c['category']}: {c['total_amount']}" for c in res['by_category']])
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, resp)
+                by_category = cast(list[dict[str, Serializable]], res['by_category'])
+                resp += ", ".join([f"{c['category']}: {c['total_amount']}" for c in by_category])
+                _ = await session_ctx.send_message(Config.Channel.Feishu, resp)
             else:
-                await session_ctx.send_message(QFAEnum.Channel.Feishu, f"未知命令或参数不足: {cmd}，输入 /help 查看支持的命令。")
+                _ = await session_ctx.send_message(Config.Channel.Feishu, f"未知命令或参数不足: {cmd}，输入 /help 查看支持的命令。")
         except Exception as e:
             session_ctx.record("bill.cli.error", {"error": str(e)}, level="ERROR")
-            await session_ctx.send_message(QFAEnum.Channel.Feishu, f"命令执行出错: {str(e)}")
-        return
+            _ = await session_ctx.send_message(Config.Channel.Feishu, f"命令执行出错: {str(e)}")
 
-    # --- AI 模型模式 ---
-    session_ctx.record("bill.mode.ai", {"input": user_input}, level="INFO")
-    MAX_ROUND = 30
-
-    # 1. 记录用户输入块
-    await session_ctx.append_context_block(
-        build_user_context_block(
-            block_id=f"user-{datetime.now().timestamp()}",
-            user_message=ModelMessage(role="user", content=user_input),
-            token_count=0
-        )
-    )
-
-    prompt = "" # 后续轮次不再重复发送初始 prompt，已在 memory 中
-    for i in range(MAX_ROUND):
-        session_ctx.record("bill.ai.round.begin", {"round": i}, level="DEBUG")
-        model_output = await session_ctx.model_ask(
-            minimax_cfg,
-            prompt,
-            tools_mode="all",
-        )
-        
-        if not model_output.model_response.success:
-            session_ctx.record("bill.ai.model.error", {"error": model_output.model_response.repair_reason}, level="ERROR")
-            await session_ctx.send_message(QFAEnum.Channel.Feishu, f"模型调用失败: {model_output.model_response.repair_reason}")
-            return
-
-        session_ctx.record("bill.ai.model.raw", {"raw": str(model_output)}, level="INFO")
-        
-        if model_output.is_pytool_call:
-            tool_messages = []
-            for tool_call in model_output.tool_calls:
-                session_ctx.record(
-                    "bill.ai.tool.call",
-                    {
-                        "tool_name": tool_call.capability_id,
-                        "payload": dict(tool_call.payload),
-                        "metadata": dict(tool_call.metadata),
-                    },
-                    level="INFO",
-                )
-                try:
-                    response = await session_ctx.call_pytool(tool_call)
-                    tool_messages.append(response.tool_message)
-                    session_ctx.record(
-                        "bill.ai.tool.result",
-                        {
-                            "tool_name": response.tool_name,
-                            "tool_call_id": response.tool_call_id,
-                            "output": response.output,
-                        },
-                        level="INFO",
-                    )
-                except Exception as e:
-                    error_text = format_user_facing_error(e, summary=f"执行工具 {tool_call.capability_id} 失败")
-                    session_ctx.record("bill.ai.tool.result.error", {"error": error_text}, level="ERROR")
-                    await session_ctx.send_message(QFAEnum.Channel.Feishu, error_text)
-                    return
-            
-            # 记录工具交互块 (Assistant Call + Tool Results)
-            if model_output.assistant_message:
-                await session_ctx.append_context_block(
-                    build_tool_interaction_block(
-                        block_id=f"tool-blk-{datetime.now().timestamp()}",
-                        assistant_message=model_output.assistant_message,
-                        tool_messages=tuple(tool_messages),
-                        token_count=0
-                    )
-                )
-            
-            prompt = ""
-        
-        elif model_output.is_answer:
-            if model_output.assistant_message:
-                # 记录助手回答块
-                await session_ctx.append_context_block(
-                    build_assistant_answer_block(
-                        block_id=f"ans-blk-{datetime.now().timestamp()}",
-                        assistant_message=model_output.assistant_message,
-                        token_count=0
-                    )
-                )
-
-            response_text = model_output.response_text or ""
-            # 去一下开头的换行
-            response_text = response_text.lstrip("\n")
-            
-            if not response_text:
-                session_ctx.record("bill.ai.answer.empty", {"model": minimax_cfg.model_name}, level="WARNING")
-                response_text = "抱歉，我未能生成有效的回复，请稍后再试。"
-            
-            session_ctx.record("bill.ai.answer", {"text": response_text}, level="INFO")
-            await session_ctx.send_message(QFAEnum.Channel.Feishu, response_text)
-            break
-    else:
-        session_ctx.record("bill.ai.exhausted", {"max_round": MAX_ROUND}, level="WARNING")
-        await session_ctx.send_message(QFAEnum.Channel.Feishu, f"抱歉，我尝试了 {MAX_ROUND} 次仍未完成您的请求。")
-
-# 9. 运行 Agent
+# 7. 运行 Agent
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="账单管理智能体")
-    parser.add_argument("--console-log", action="store_true", help="是否在控制台打印实时日志")
+    _ = parser.add_argument("--console-log", action="store_true", help="是否在控制台打印实时日志")
     args = parser.parse_args()
 
-    if args.console_log:
+    if getattr(args, "console_log", False):
         # 启动日志追踪线程
         log_file = Path("./bill_agent_logs/debug_trace.jsonl")
         tailer = CLILogTailer(log_file=str(log_file))

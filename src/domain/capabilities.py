@@ -1,6 +1,9 @@
 from dataclasses import dataclass, field
 from pydantic import BaseModel
 
+from src.domain.types import Serializable
+
+
 
 @dataclass(frozen=True)
 class CapabilityDescription:
@@ -43,7 +46,7 @@ class CapabilityRequest:
     # 想要调用的目标能力的唯一标识符，必须与 CapabilityDescription 中的 id 对应
     capability_id: str
     # 实际调用时传递的参数载荷，其结构应当符合该能力的 input_schema
-    payload: dict[str, object] = field(default_factory=dict)
+    payload: dict[str, Serializable] = field(default_factory=dict)
     # 调用时的附加元数据，可用于传递追踪ID、租户信息等上下文
     metadata: dict[str, object] = field(default_factory=dict)
     # 当能力执行需要用户审批时，携带用户已批准的票据 ID（用于灰名单放行与核销）
@@ -62,7 +65,7 @@ class CapabilityResult:
     # 能力调用是否成功
     success: bool
     # 能力调用成功时的输出结果数据，结构应符合 output_schema
-    output: dict[str, object] = field(default_factory=dict)
+    output: Serializable
     # 错误码，当 success 为 False 时存在
     error_code: str | None = None
     # 错误提示信息，当 success 为 False 时存在

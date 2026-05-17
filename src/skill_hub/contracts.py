@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Protocol
 
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest, CapabilityResult
 
@@ -7,7 +7,7 @@ from src.domain.capabilities import CapabilityDescription, CapabilityRequest, Ca
 @dataclass(frozen=True)
 class PyToolDefinition:
     capability: CapabilityDescription
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, object] = field(default_factory=dict)
 
 
 class PyTool(Protocol):

@@ -1,5 +1,4 @@
-from src.model_provider.contracts import (
-    ModelProviderClient,
+from src.domain.models import (
     ModelRequest,
     ModelResponse,
 )
@@ -8,7 +7,7 @@ from src.model_provider.routing.router import ModelRouter
 from src.observability_hub.exports import ObservabilityHubExports
 
 
-def initialize(observability: ObservabilityHubExports | None = None) -> ModelProviderExports:
+def initialize(observability: ObservabilityHubExports) -> ModelProviderExports:
     """
     模型抽象层 (Model Provider) 的初始化引导函数。
     
@@ -26,6 +25,6 @@ def initialize(observability: ObservabilityHubExports | None = None) -> ModelPro
     )
 
 
-def _invoke_sync(client: ModelProviderClient, request: ModelRequest) -> ModelResponse:
+def _invoke_sync(client: ModelRouter, request: ModelRequest) -> ModelResponse:
     """包装代理：通过客户端发起同步推理请求"""
     return client.completion(request)

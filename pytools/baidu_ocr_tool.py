@@ -1,7 +1,9 @@
 import base64
 import requests
-from typing import Annotated, Optional, Dict, Any, List
+from typing import Annotated, cast
+from collections.abc import Mapping
 from pydantic import Field
+from src.domain.types import Serializable
 from src.qfaos import qfaos_pytool
 
 class BaiduOCRTool:
@@ -11,6 +13,9 @@ class BaiduOCRTool:
     集成百度 PP-OCRv5 模型，支持对图片中的文字进行检测与识别。
     需要提供百度的 API_KEY 和 SECRET_KEY。
     """
+    api_key: str
+    secret_key: str
+    _access_token: str | None
 
     def __init__(self, api_key: str, secret_key: str):
         """
@@ -22,7 +27,7 @@ class BaiduOCRTool:
         """
         self.api_key = api_key
         self.secret_key = secret_key
-        self._access_token: Optional[str] = None
+        self._access_token = None
 
     def _get_access_token(self) -> str:
         """获取并缓存百度 API 的 Access Token。"""
@@ -35,9 +40,10 @@ class BaiduOCRTool:
             "client_id": self.api_key,
             "client_secret": self.secret_key
         }
-        response = requests.post(url, params=params)
+        response = requests.post(url, params=params, timeout=10)
         response.raise_for_status()
-        token = response.json().get("access_token")
+        result = cast(dict[str, object], response.json())
+        token = cast(str | None, result.get("access_token"))
         if not token:
             raise RuntimeError("无法获取百度 OCR Access Token，请检查 API_KEY 和 SECRET_KEY")
         self._access_token = token
@@ -46,12 +52,12 @@ class BaiduOCRTool:
     @qfaos_pytool(id="tool.ocr.baidu_pp_ocrv5")
     def recognize_text(
         self,
-        image_path: Annotated[Optional[str], Field(description="本地图片文件路径，例如 'example.jpg'。与 image_url 二选一")] = None,
-        image_url: Annotated[Optional[str], Field(description="图片的完整 URL 地址。与 image_path 二选一")] = None,
+        image_path: Annotated[str | None, Field(description="本地图片文件路径，例如 'example.jpg'。与 image_url 二选一")] = None,
+        image_url: Annotated[str | None, Field(description="图片的完整 URL 地址。与 image_path 二选一")] = None,
         use_doc_orientation: Annotated[bool, Field(description="是否开启文档方向识别（自动矫正 0/90/180/270度）")] = False,
         use_doc_unwarping: Annotated[bool, Field(description="是否开启文本图像矫正（矫正褶皱、倾斜等）")] = False,
         use_textline_orientation: Annotated[bool, Field(description="是否开启文本行方向识别")] = False
-    ) -> Annotated[Dict[str, Any], Field(description="包含识别结果的字典，主要字段为 words_result")]:
+    ) -> Annotated[Mapping[str, Serializable], Field(description="包含识别结果的字典，主要字段为 words_result")]:
         """
         使用百度 OCR 识别图片中的文字。
         支持本地文件或在线 URL，并提供多种图像矫正增强选项。
@@ -60,9 +66,14 @@ class BaiduOCRTool:
         # 默认改用通用文字识别(标准版)，其返回结构更简单且兼容性更好
         request_url = f"https://aip.baidubce.com/rest/2.0/ocr/v1/general_basic?access_token={access_token}"
         
-        payload: Dict[str, Any] = {
+        payload: dict[str, object] = {
             "detect_direction": "true" if use_doc_orientation else "false",
         }
+        # 补充增强选项（如果 API 支持）
+        if use_doc_unwarping:
+            payload["pdf_file_unwarp"] = "true"
+        if use_textline_orientation:
+            payload["language_type"] = "CHN_ENG" # 示例用法，实际上该 API 参数较多
 
         if image_path:
             with open(image_path, "rb") as f:
@@ -79,9 +90,9 @@ class BaiduOCRTool:
         }
 
         try:
-            response = requests.post(request_url, headers=headers, data=payload)
+            response = requests.post(request_url, headers=headers, data=payload, timeout=30)
             response.raise_for_status()
-            result = response.json()
+            result = cast(dict[str, Serializable], response.json())
         except Exception as e:
             return {"success": False, "error_msg": f"请求百度 OCR 失败: {str(e)}"}
         

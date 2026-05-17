@@ -7,8 +7,7 @@ from src.domain.models import (
     ModelRequest,
     ModelResponse,
 )
-from src.domain.decorators import qfaos_pytool
-from src.model_provider.contracts import ModelProviderClient, RawModelProviderClient
+from src.model_provider.contracts import RawModelProviderClient
 from src.model_provider.providers.litellm_adapter import (
     LiteLLMAdapter,
 )
@@ -20,22 +19,23 @@ from src.model_provider.input_normalizer import (
     build_context_budget,
 )
 from src.observability_hub.exports import ObservabilityHubExports
+from src.domain.errors import format_user_facing_error
 
-class ModelRouter(ModelProviderClient):
+class ModelRouter:
     """
     模型路由分发器 (Model Routing)
     实现 T4 阶段的 MP-P0-01 (名称匹配)
     它就像个智能电话分机：接到请求后，根据名字呼叫确切的大模型实例。
     """
-    def __init__(self, clients: dict[str, RawModelProviderClient], observability: ObservabilityHubExports | None = None):
+    def __init__(self, clients: dict[str, RawModelProviderClient], observability: ObservabilityHubExports):
         """
         :param clients: A dictionary mapping model names or logical tags to specific client implementations.
         :param observability: 可选的监控模块导出对象。
         """
-        self._clients = clients
-        self._observability = observability
-        self._parser = ModelOutputParser(observability=observability)
-        self._adapter = LiteLLMAdapter(observability=observability, parser=self._parser)
+        self._clients: dict[str, RawModelProviderClient] = clients
+        self._observability: ObservabilityHubExports = observability
+        self._parser: ModelOutputParser = ModelOutputParser(observability=observability)
+        self._adapter: LiteLLMAdapter = LiteLLMAdapter(observability=observability, parser=self._parser)
         
         # 自动为初始客户端注入依赖
         for client in self._clients.values():
@@ -43,24 +43,8 @@ class ModelRouter(ModelProviderClient):
 
     def _inject_dependencies(self, client: RawModelProviderClient) -> None:
         """为客户端注入 observability 和 adapter (如果支持)"""
-        if hasattr(client, "_observability") or hasattr(client, "observability"):
-            try:
-                # 优先尝试 setter 注入，如果没有则直接赋值
-                if hasattr(client, "set_observability"):
-                    client.set_observability(self._observability)
-                else:
-                    client._observability = self._observability
-            except Exception:
-                pass
-        
-        if hasattr(client, "_adapter") or hasattr(client, "adapter"):
-            try:
-                if hasattr(client, "set_adapter"):
-                    client.set_adapter(self._adapter)
-                else:
-                    client._adapter = self._adapter
-            except Exception:
-                pass
+        client.set_observability(self._observability)
+        client.set_adapter(self._adapter)
 
     def add_client(self, model_name: str, client: RawModelProviderClient) -> None:
         self._inject_dependencies(client)
@@ -70,7 +54,6 @@ class ModelRouter(ModelProviderClient):
         """获取指定模型的上下文预算配置，若未显式配置则返回默认值"""
         return build_context_budget(model_name)
 
-    @qfaos_pytool(id="model.completion", domain="model")
     def completion(
         self,
         request: Annotated[ModelRequest, Field(description="模型补全请求对象")],
@@ -80,53 +63,53 @@ class ModelRouter(ModelProviderClient):
         基于物理名称 (Model Name) 的直接调度匹配机制
         """
         # MP-P0-01: 路由匹配
+        assert request.model_name is not None, "Model name is required for explicit name matching"
         client = self._clients.get(request.model_name)
         if not client:
             raise ValueError(f"No suitable model provider found for '{request.model_name}'")
 
-        trace_id = request.metadata.get("trace_id", "unknown")
+        trace_id = request.trace_id
 
         max_retries = request.max_retries
-        output_schema = request.output_schema
+        output_model = request.output_model
         current_request = request
         attempts = 0
         provider_id = client.provider_id
         while True:
             try:
-                if self._observability:
-                    self._observability.record(
-                        trace_id,
-                        {
-                            "event": "model.completion.started",
-                            "attempts": attempts,
-                        },
-                        "DEBUG",
-                    )
-                payload = self._adapter.build_litellm_completion_payload(
-                    current_request,
+                self._observability.record(
+                    trace_id,
+                    {
+                        "event": "model.completion.started",
+                        "attempts": attempts,
+                        "current_request": current_request
+                    },
+                    "DEBUG",
                 )
-                raw = client.completion(payload)
-                response, repair_error = self._adapter.build_model_response(
+                raw = client.completion(current_request)
+                assert current_request.model_name is not None, "Model name is required for explicit name matching"
+                response = self._adapter.build_model_response(
                     raw,
                     request=current_request,
-                    output_schema=output_schema,
+                    output_model=output_model,
                     fallback_model_name=current_request.model_name,
                     provider_id=provider_id,
                     capture_repair_error=True,
                 )
-                if self._observability:
-                    self._observability.record(
-                        trace_id,
-                        {
-                            "event": "model.completion.done",
-                            "success": response.success,
-                            "repair_error": repair_error,
-                        },
-                        "DEBUG",
-                    )
+                if isinstance(response, tuple):
+                    response, repair_error = response
+                else:
+                    repair_error = None
+                self._observability.record(
+                    trace_id,
+                    {
+                        "event": "model.completion.done",
+                        "success": response.success,
+                        "repair_error": repair_error,
+                    },
+                    "DEBUG",
+                )
             except Exception as exc:  # noqa: BLE001
-                from src.domain.errors import format_user_facing_error
-
                 raise RuntimeError(
                     format_user_facing_error(
                         exc,
@@ -162,12 +145,13 @@ class ModelRouter(ModelProviderClient):
             if repair_error is None:
                 raise RuntimeError(
                     format_user_facing_error(
-                        exc,
+                        RuntimeError("模型响应解析失败但是没有repair_error"),
                         summary="模型响应解析失败但是没有repair_error",
                     )
-                ) from exc
+                ) from repair_error
             repair_message = repair_error.to_repair_message()
             current_request = ModelRequest(
+                trace_id=trace_id,
                 messages=current_request.messages + (repair_message,),
                 model_name=current_request.model_name,
                 model_tag=current_request.model_tag,

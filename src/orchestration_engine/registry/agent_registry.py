@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 
 @dataclass(frozen=True)
@@ -35,10 +35,10 @@ class AgentSpec:
     这是整个编排引擎运转的元数据基石。
     """
     identity: AgentIdentity
-    metadata: dict[str, Any]
+    metadata: dict[str, object]
     orchestrator: AgentOrchestrator
     capability_map: AgentCapabilityMap
-    config: dict[str, Any]
+    config: dict[str, object]
 
 
 class AgentRegistry(Protocol):

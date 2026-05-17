@@ -10,6 +10,11 @@ class GlobalTraceIDGenerator:
     这种设计既保证了在极端并发下的绝对唯一性，又保证了 Trace ID 具有
     时间排序属性（Lexicographically Sortable），对日志检索非常友好。
     """
+    _prefix: str
+    _lock: threading.Lock
+    _last_timestamp_ms: int
+    _sequence: int
+
     def __init__(self, prefix: str = "trace") -> None:
         self._prefix = prefix
         self._lock = threading.Lock()

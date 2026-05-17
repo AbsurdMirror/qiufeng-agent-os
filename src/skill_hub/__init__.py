@@ -4,13 +4,11 @@
 P0.5 T3 阶段：内部已重组至子目录，本文件只从新路径聚合导出。
 """
 from .bootstrap import initialize
-from .builtin_tools.browser_use import BrowserUsePyTool
 from .core.capability_hub import RegisteredCapabilityHub, register_pytools
 from .contracts import PyTool, PyToolDefinition
 from .exports import SkillHubExports
 
 __all__ = [
-    "BrowserUsePyTool",
     "PyTool",
     "PyToolDefinition",
     "RegisteredCapabilityHub",

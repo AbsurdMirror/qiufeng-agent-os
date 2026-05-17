@@ -1,26 +1,23 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 
-from .registry.agent_registry import AgentRegistry, AgentSpec
-from .contracts import CapabilityDescription, CapabilityHub, CapabilityRequest, CapabilityResult
-from .runtime.langgraph_runtime import LangGraphRuntime
+from src.storage_memory.exports import StorageMemoryExports
+from src.observability_hub.exports import ObservabilityHubExports
+from src.skill_hub.exports import SkillHubExports
+from src.channel_gateway.exports import ChannelGatewayExports
+from src.model_provider.routing.router import ModelRouter
+from .contracts import CustomExecutionHandler
+from .context.execution_context import ExecutionContext
 
 
 @dataclass(frozen=True)
 class OrchestrationEngineExports:
-    layer: str
-    status: str
+    storage_memory: StorageMemoryExports
+    observability: ObservabilityHubExports
+    skill_hub: SkillHubExports
+    channel_gateway: ChannelGatewayExports
+    model_provider: ModelRouter
+    execution_context: ExecutionContext
 
-    agent_registry: AgentRegistry
-    langgraph_runtime: LangGraphRuntime
-    capability_hub: CapabilityHub
-
-    register_agent: Callable[[AgentSpec], AgentSpec]
-    query_agent: Callable[[str, str, str | None], AgentSpec | None]
-
-    list_capabilities: Callable[[], tuple[CapabilityDescription, ...]]
-    get_capability: Callable[[str], CapabilityDescription | None]
-    invoke_capability: Callable[[CapabilityRequest], Awaitable[CapabilityResult]]
-
-    context_manager: Any
+    register_handler: Callable[[CustomExecutionHandler], None]
+    run: Callable[[], None]

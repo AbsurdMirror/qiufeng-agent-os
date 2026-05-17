@@ -1,16 +1,19 @@
+from typing import override
 from dataclasses import dataclass, field
-from typing import Any, Mapping
-import litellm
+from src.model_provider.litellm_lib import litellm
 
 from src.domain.models import ModelResponse
 from src.domain.errors import ModelTokenOverflowError
+from src.domain.types import Serializable
 from src.model_provider.contracts import RawModelProviderClient
 from src.model_provider.providers.litellm_adapter import (
     probe_litellm_runtime, 
     LiteLLMAdapter,
     LiteLLMRawResponse,
 )
+from src.domain.translators.schema_translator import SchemaTranslator
 from src.observability_hub.exports import ObservabilityHubExports
+from src.domain.models import ModelRequest
 
 
 @dataclass
@@ -23,9 +26,9 @@ class MiniMaxRuntimeState:
     litellm_version: str | None = None
     configured_model: str | None = None
     base_url: str | None = None
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, str] = field(default_factory=dict)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Serializable]:
         return {
             "litellm_installed": self.litellm_installed,
             "api_key_configured": self.api_key_configured,
@@ -46,22 +49,21 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
     def __init__(
         self,
         *,
+        observability: ObservabilityHubExports,
         api_key: str | None = None,
         model_name: str | None = None,
         base_url: str | None = None,
-        observability: ObservabilityHubExports | None = None,
         adapter: LiteLLMAdapter | None = None,
     ) -> None:
-        self.provider_id = "minimax"
-        self._api_key = api_key
-        self._model_name = model_name
-        self._base_url = base_url
-        self._observability = observability
-        self._adapter = adapter or LiteLLMAdapter(observability=observability)
+        self.provider_id: str = "minimax"
+        self._api_key: str | None = api_key
+        self._model_name: str | None = model_name
+        self._base_url: str | None = base_url
+        self._observability: ObservabilityHubExports = observability
+        self._adapter: LiteLLMAdapter | None = adapter
 
-    def _record(self, trace_id: str | None, event: str, payload: Any, level: str = "DEBUG") -> None:
-        if self._observability and trace_id:
-            self._observability.record(trace_id, {"event": event, "payload": payload}, level)
+    def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
+        self._observability.record(trace_id, {"event": event, "payload": payload}, level)
 
     def _probe_runtime(self) -> MiniMaxRuntimeState:
         """探测当前运行环境是否满足调用 MiniMax 的条件"""
@@ -91,7 +93,8 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
         state.status = "ready"
         return state
 
-    def completion(self, payload: Mapping[str, Any]) -> LiteLLMRawResponse:
+    @override
+    def completion(self, request: ModelRequest) -> LiteLLMRawResponse:
         """
         MiniMax 的唯一模型调用入口。
 
@@ -104,43 +107,46 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
             return _build_degraded_response(
                 runtime_state=runtime_state,
             )
-        payload_dict = dict(payload)
-        payload_dict.setdefault("api_key", self._api_key)
-        payload_dict.setdefault("base_url", self._base_url)
-        
-        trace_id = payload_dict.get("metadata", {}).get("trace_id")
 
-        # 注入模型成本元数据
-        fake_model_cost = {
-            "max_tokens": 64 * 1024,
-            "input_cost_per_token": 0.000001,
-            "output_cost_per_token": 0.000002,
-            "lite_llm_model_name": "MiniMax-M2.7",
-            "model_name": "minimax/MiniMax-M2.7"
-        }
-        litellm.model_cost["minimax/MiniMax-M2.7"] = fake_model_cost
-        litellm.model_cost["minimax/MiniMax-M2.7-highspeed"] = fake_model_cost
-        litellm.model_cost["minimax/MiniMax-M2.5-highspeed"] = fake_model_cost
+        assert request.model_name is not None
+        assert request.messages is not None
+        assert self._adapter is not None
 
         try:
             # 计算需要预留给模型输出的 Token 数
-            reserved_output_tokens = None
-            max_tokens = payload_dict.get("max_tokens")
-            if isinstance(max_tokens, int) and max_tokens > 0:
-                reserved_output_tokens = max_tokens
+            reserved_output_tokens = request.max_tokens
+            assert reserved_output_tokens > 0
 
-            # 调用适配器进行裁剪与归一化 (包含 System Merging)
-            if payload_dict.get("messages"):
-                payload_dict["messages"] = self._adapter.trim_messages(
-                    payload_dict["messages"],
-                    model=self._model_name or "gpt-3.5-turbo",
-                    trim_ratio=0.75,
-                    reserved_output_tokens=reserved_output_tokens,
-                    trace_id=trace_id,
-                )
+            # 调用适配器进行裁剪与归一化 (包含 System Merging，返回 LiteLLM 格式)
+            messages = self._adapter.trim_messages(
+                request.messages,
+                model=self._model_name or "gpt-3.5-turbo",
+                trim_ratio=0.75,
+                reserved_output_tokens=reserved_output_tokens,
+                trace_id=request.trace_id,
+            )
 
+            tools = None
+            response_format = None
+            if request.tools:
+                tools = [self._adapter.to_litellm_tool(tool) for tool in request.tools]
+            if request.output_model is not None:
+                # 使用 SchemaTranslator 转换为 LLM 友好的 JSON Schema
+                response_format = SchemaTranslator.model_to_schema(request.output_model, is_input=False)
+            
             # litellm._turn_on_debug()
-            response = litellm.completion(**payload_dict)
+            print("litellm.completion messages is: ", messages)
+            response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
+                model = request.model_name,
+                messages = messages,
+                temperature = request.temperature,
+                top_p = request.top_p,
+                max_tokens = request.max_tokens,
+                tools = tools,
+                response_format = response_format,
+                api_key = self._api_key,
+                base_url = self._base_url
+            )
         except ModelTokenOverflowError as exc:
             from src.domain.errors import format_user_facing_error
 

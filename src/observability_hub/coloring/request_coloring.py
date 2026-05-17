@@ -1,8 +1,8 @@
 from collections.abc import Mapping, Set as AbstractSet
 from dataclasses import dataclass
-from typing import Any
 
-RequestColoringContext = Mapping[str, Any]
+ColoringValue = str | bool | int | None
+RequestColoringContext = Mapping[str, ColoringValue]
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ def create_coloring_state(
     )
 
 
-def _read_value(context: RequestColoringContext, *keys: str) -> Any:
+def _read_value(context: RequestColoringContext, *keys: str) -> ColoringValue:
     """辅助函数：按顺序尝试从上下文中读取多个可能的键名"""
     for key in keys:
         if key in context:
@@ -77,7 +77,7 @@ def _read_value(context: RequestColoringContext, *keys: str) -> Any:
     return None
 
 
-def _is_truthy(value: Any) -> bool:
+def _is_truthy(value: ColoringValue) -> bool:
     """辅助函数：宽容地将各种类型的值解析为布尔真值"""
     if isinstance(value, bool):
         return value

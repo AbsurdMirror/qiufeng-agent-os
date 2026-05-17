@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, TypeAlias, cast
 from collections.abc import Mapping, Sequence
 
 from src.domain.models import ModelMessage
 from src.domain.types import Serializable
-
-JSONScalar: TypeAlias = str | int | float | bool | None
-type JSONValue = JSONScalar | list[JSONValue] | dict[str, JSONValue]
 
 ContextBlockKind: TypeAlias = Literal[
     "user_turn",
@@ -110,7 +107,8 @@ class ContextLoadResult:
     history_blocks: tuple[ContextBlock, ...]
 
 
-@dataclass(frozen=True)
+@dataclass
 class RuntimeMemorySnapshot:
-    system_parts: tuple[SystemPromptPart, ...] = ()
-    history_blocks: tuple[ContextBlock, ...] = ()
+    system_parts: list[SystemPromptPart] = field(default_factory=list)
+    history_blocks: list[ContextBlock] = field(default_factory=list)
+    new_blocks: list[ContextBlock] = field(default_factory=list)

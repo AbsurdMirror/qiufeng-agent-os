@@ -1,5 +1,32 @@
-"""
-skill_hub.primitives —— 安全原语子包。
+from .core import (
+    SecurityError,
+    SecurityApprovalRequiredError,
+    TicketStore,
+    PolicyDecision,
+    PolicyResult,
+    SyncSecureAction,
+    AsyncSecureAction,
+    create_async_secure_action,
+    create_sync_secure_action,
+)
 
-包含文件读写、命令执行、授权票据和策略判定等安全原语实现。
-"""
+from .registry import (
+    BuiltinPrimitive,
+    build_secure_primitive,
+    SecurityPrimitiveManager,
+)
+
+__all__ = [
+    "SecurityError",
+    "SecurityApprovalRequiredError",
+    "TicketStore",
+    "PolicyDecision",
+    "PolicyResult",
+    "SyncSecureAction",
+    "AsyncSecureAction",
+    "create_async_secure_action",
+    "create_sync_secure_action",
+    "BuiltinPrimitive",
+    "build_secure_primitive",
+    "SecurityPrimitiveManager",
+]

@@ -5,9 +5,9 @@ from src.domain.context import (
     ContextBlock,
     ContextLoadRequest,
     ContextLoadResult,
-    JSONValue,
     SystemPromptPart,
 )
+from src.domain.types import Serializable
 from .internal.manager import StorageMemoryManager
 
 
@@ -33,5 +33,5 @@ class StorageMemoryExports:
     read_context_snapshot: Callable[[ContextLoadRequest], Awaitable[ContextLoadResult]]
     upsert_system_part: Callable[[str, str, SystemPromptPart], Awaitable[None]]
     delete_context_history: Callable[[str, str], Awaitable[None]]
-    persist_runtime_state: Callable[[str, str, Mapping[str, JSONValue]], Awaitable[dict[str, JSONValue]]]
-    load_runtime_state: Callable[[str, str], Awaitable[dict[str, JSONValue]]]
+    persist_runtime_state: Callable[[str, str, Mapping[str, Serializable]], Awaitable[dict[str, Serializable]]]
+    load_runtime_state: Callable[[str, str], Awaitable[dict[str, Serializable]]]

@@ -2,7 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from src.domain.models import ModelRequest, ModelResponse
-from src.model_provider.contracts import ModelProviderClient
+from src.model_provider.routing.router import ModelRouter
 
 
 @dataclass(frozen=True)
@@ -14,5 +14,5 @@ class ModelProviderExports:
     """
     layer: str
     status: str
-    client: ModelProviderClient
+    client: ModelRouter
     invoke_sync: Callable[[ModelRequest], ModelResponse]

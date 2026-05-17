@@ -4,6 +4,7 @@ import sys
 import threading
 import os
 from pathlib import Path
+from typing import cast
 
 # ============================================================
 # 全栈监控层 —— CLI 实时日志工具 (CLI Log Tailer)
@@ -23,6 +24,8 @@ class CLILogTailer:
     Args:
         log_file (str): 要追踪的 JSONL 日志文件路径。
     """
+    log_file: Path
+
     def __init__(self, log_file: str = "logs/debug_trace.jsonl"):
         self.log_file = Path(log_file)
 
@@ -45,7 +48,7 @@ class CLILogTailer:
                 continue
 
             with open(self.log_file, "r", encoding="utf-8") as f:
-                f.seek(0, 2)  # 将指针移到文件末尾，跳过历史日志
+                _ = f.seek(0, 2)  # 将指针移到文件末尾，跳过历史日志
                 while stop_event is None or not stop_event.is_set():
                     line = f.readline()
                     if not line:
@@ -61,7 +64,7 @@ class CLILogTailer:
                         continue
 
                     try:
-                        record = json.loads(line)
+                        record = cast(dict[str, object], json.loads(line))
                         if target_trace_id is None or record.get("trace_id") == target_trace_id:
                             self._print_record(record)
                     except json.JSONDecodeError as e:
@@ -72,22 +75,25 @@ class CLILogTailer:
             if stop_event is not None and stop_event.is_set():
                 break
 
-    def _print_record(self, record: dict) -> None:
+    def _print_record(self, record: dict[str, object]) -> None:
         """格式化并打印单条日志记录到标准输出"""
-        timestamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(record.get('timestamp_ms', 0) / 1000))
-        level = record.get('level', 'INFO')
-        trace_id = record.get('trace_id', 'unknown')
-        payload = json.dumps(record.get('payload', {}), ensure_ascii=False, indent=2)
+        timestamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(cast(int, record.get('timestamp_ms', 0)) / 1000))
+        level = cast(str, record.get('level', 'INFO'))
+        trace_id = cast(str, record.get('trace_id', 'unknown'))
+        payload: str = json.dumps(record.get('payload', {}), ensure_ascii=False, indent=2)
         print(f"[{timestamp}] [{level}] [TraceID: {trace_id}]\n{payload}\n{'-'*40}")
 
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Tail and filter debug logs by TraceID.")
-    parser.add_argument("--trace-id", type=str, help="The TraceID to filter logs by.", default=None)
-    parser.add_argument("--log-file", type=str, help="Path to the JSONL log file.", default="logs/debug_trace.jsonl")
+    _ = parser.add_argument("--trace-id", type=str, help="The TraceID to filter logs by.", default=None)
+    _ = parser.add_argument("--log-file", type=str, help="Path to the JSONL log file.", default="logs/debug_trace.jsonl")
     args = parser.parse_args()
 
-    tailer = CLILogTailer(log_file=args.log_file)
-    print(f"Tailing logs from {args.log_file} (TraceID Filter: {args.trace_id or 'ALL'})...")
-    tailer.tail(target_trace_id=args.trace_id)
+    log_file_str = cast(str, args.log_file)
+    trace_id_str = cast(str | None, args.trace_id)
+
+    tailer = CLILogTailer(log_file=log_file_str)
+    print(f"Tailing logs from {log_file_str} (TraceID Filter: {trace_id_str or 'ALL'})...")
+    tailer.tail(target_trace_id=trace_id_str)

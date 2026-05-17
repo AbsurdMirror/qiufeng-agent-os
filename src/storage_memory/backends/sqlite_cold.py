@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import cast
 from typing_extensions import override
 
-from src.domain.context import ContextBlock, JSONValue
+from src.domain.context import ContextBlock
 from src.domain.types import Serializable
 from src.storage_memory.contracts.protocols import ColdMemoryProtocol
 
@@ -89,7 +89,7 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         await asyncio.to_thread(_sync_insert)
 
     @override
-    async def get_facts(self, logic_id: str, user_id: str) -> dict[str, JSONValue]:
+    async def get_facts(self, logic_id: str, user_id: str) -> dict[str, Serializable]:
         """【预留】从冷记忆中提取事实。
 
         Args:

@@ -8,7 +8,7 @@ from src.channel_gateway.channels.feishu.webhook import FeishuWebhookResult
 from src.channel_gateway.channels.feishu.sender import FeishuAsyncSender
 from src.channel_gateway.core.nonebot_runtime import NoneBotRuntime
 from src.channel_gateway.core.session.context import SessionContextController
-from src.qfaos.config import QFAConfig
+import src.qfaos.config as config
 from src.observability_hub.exports import ObservabilityHubExports
 
 @dataclass(frozen=True)
@@ -18,7 +18,7 @@ class ChannelGatewayExports:
     nonebot2: NoneBotRuntime
     feishu_long_connection_parser: Callable[[lark.im.v1.P2ImMessageReceiveV1], UniversalEvent]
     run_feishu_long_connection: Callable[
-        [QFAConfig.Channel.Feishu, Callable[[UniversalEvent], None], ObservabilityHubExports | None],
+        [config.channel.Feishu, Callable[[UniversalEvent], None], ObservabilityHubExports],
         None,
     ]
     feishu_webhook_entry: Callable[[dict[str, Mapping[str, Serializable]]], FeishuWebhookResult]

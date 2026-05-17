@@ -1,10 +1,12 @@
-from collections.abc import Mapping
+from typing import cast
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, is_dataclass, asdict
 from enum import Enum
 import time
-from typing import Any
 
 from pydantic import BaseModel as PydanticBaseModel
+from src.domain.errors import format_user_facing_error
+from src.domain.types import Serializable
 
 
 class LogLevel(str, Enum):
@@ -24,14 +26,13 @@ class NormalizedRecord:
     """
     trace_id: str
     level: LogLevel
-    payload: dict[str, Any]
-    payload_type: str
+    payload: Serializable
     timestamp_ms: int
 
 
 def record(
     trace_id: str,
-    data: Any,
+    data: object,
     level: LogLevel | str = LogLevel.INFO,
 ) -> NormalizedRecord:
     """
@@ -50,52 +51,57 @@ def record(
             level = LogLevel(str(level).upper())
         except Exception as exc:
             raise ValueError(format_user_facing_error(exc, summary=f"日志级别 {level} 无效，必须为 {LogLevel.__members__.keys()} 中的一个"))
-    payload, payload_type = _normalize_data(data)
+    payload = _normalize_data(data)
     return NormalizedRecord(
         trace_id=trace_id,
         level=level,
         payload=payload,
-        payload_type=payload_type,
         timestamp_ms=int(time.time() * 1000),
     )
 
-def _any_to_mapping(data: Any) -> Mapping[str, Any]:
-    """将任意数据转换为字典格式"""
+def _normalize_data(data: object, memo: set[int] | None = None) -> Serializable:
+    if memo is None:
+        memo = set()
+
+    # 1. 基础标量类型：直接终止递归
+    if data is None or isinstance(data, (str, bytes, int, float, bool)):
+        return {"v": f"{data}"}
+
+    # 2. 循环引用检测：使用对象 ID
+    # 注意：只有可变对象或复杂对象才需要记录 ID，这里简单起见记录所有非标量
+    obj_id = id(data)
+    if obj_id in memo:
+        return {"v": f"<Circular Reference @{obj_id}>"}
+    memo.add(obj_id)
+
+    # 3. 处理 Mapping (dict 等)
     if isinstance(data, Mapping):
-        return data
-    if is_dataclass(data):
-        return asdict(data)
+        data_mapping = cast(Mapping[object, object], data)
+        # 遍历data的key，必须是str
+        res_map: dict[str, Serializable] = {}
+        for key, value in data_mapping.items():
+            if not isinstance(key, str):
+                raise ValueError(f"字典键必须是字符串类型，得到: {type(key)}")
+            res_map[key] = _normalize_data(value, memo)
+        return res_map
+
+    # 4. 处理 Pydantic BaseModel
     if isinstance(data, PydanticBaseModel):
-        return data.model_dump()
-    if isinstance(data, list):
-        res = {}
-        for idx, item in enumerate(data):
-            res[f"{idx}"] = _any_to_mapping(item)
+        # 递归处理 dump 后的结果
+        return _normalize_data(data.model_dump(), memo)
+
+    # 5. 处理 dataclass
+    if is_dataclass(data) and not isinstance(data, type):
+        # 递归处理 asdict 后的结果
+        return _normalize_data(asdict(data), memo)
+
+    # 6. 处理 Sequence (list, tuple 等)
+    # 显式排除 str 和 bytes，它们已在步骤 1 处理为标量
+    if isinstance(data, Sequence):
+        res: list[Serializable] = []
+        for item in data:
+            res.append(_normalize_data(item, memo))
         return res
+
+    # 7. 兜底逻辑
     return {"v": f"{data}"}
-
-def _normalize_data(data: Any) -> tuple[dict[str, str], str]:
-    """内部路由：根据数据类型，选择对应的归一化策略"""
-    mapping_data = _any_to_mapping(data)
-    return _flatten_mapping(mapping_data), f"{type(data)}"
-
-def _flatten_mapping(
-    data: Mapping[str, Any],
-    parent_key: str = "",
-) -> dict[str, str]:
-    """
-    核心算法：字典展平 (Flatten Dictionary)。
-    将深层嵌套的字典拍平为一维结构，例如：
-    {"user": {"id": 1, "name": "foo"}} 转换为 {"user.id": 1, "user.name": "foo"}
-    这种结构极大地提升了后续存储在 Elasticsearch 等搜索引擎时的检索效率。
-    """
-    flattened: dict[str, str] = {}
-    for key, value in data.items():
-        composite_key = f"{parent_key}.{key}" if parent_key else key
-        if isinstance(value, str):
-            flattened[composite_key] = value
-            continue
-        mapping_value = _any_to_mapping(value)
-        flattened.update(_flatten_mapping(mapping_value, composite_key))
-
-    return flattened

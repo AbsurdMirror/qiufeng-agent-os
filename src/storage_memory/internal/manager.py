@@ -8,10 +8,9 @@ from src.domain.context import (
     ContextBlock,
     ContextLoadRequest,
     ContextLoadResult,
-    JSONValue,
     SystemPromptPart,
 )
-from src.domain.decorators import qfaos_pytool
+from src.domain.types import Serializable
 from src.observability_hub.exports import ObservabilityHubExports
 from ..contracts.protocols import (
     ColdMemoryProtocol,
@@ -38,7 +37,7 @@ class StorageMemoryManager:
     _cold: ColdMemoryProtocol | None
     _warm: WarmMemoryProtocol | None
     _profile: ProfileProtocol | None
-    _observability: ObservabilityHubExports | None
+    _observability: ObservabilityHubExports
 
     def __init__(
         self,
@@ -47,7 +46,7 @@ class StorageMemoryManager:
         cold: ColdMemoryProtocol | None = None,
         warm: WarmMemoryProtocol | None = None,
         profile: ProfileProtocol | None = None,
-        observability: ObservabilityHubExports | None = None,
+        observability: ObservabilityHubExports,
     ) -> None:
         self._hot = hot
         self._cold = cold
@@ -72,7 +71,6 @@ class StorageMemoryManager:
     def profile(self) -> ProfileProtocol | None:
         return self._profile
 
-    @qfaos_pytool("storage.append_block")
     async def append_context_block(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
@@ -82,19 +80,18 @@ class StorageMemoryManager:
         """
         追加对话块：同步写入热记忆并自动归档至冷记忆。
         """
-        if self._observability:
-            self._observability.record(
-                "system",
-                {
-                    "event": "storage.context_block.append",
-                    "logic_id": logic_id,
-                    "session_id": session_id,
-                    "block_id": block.block_id,
-                    "kind": block.kind,
-                    "token_count": block.token_count,
-                },
-                "DEBUG",
-            )
+        self._observability.record(
+            "system",
+            {
+                "event": "storage.context_block.append",
+                "logic_id": logic_id,
+                "session_id": session_id,
+                "block_id": block.block_id,
+                "kind": block.kind,
+                "token_count": block.token_count,
+            },
+            "DEBUG",
+        )
 
         # 1. 追加到热记忆 (使用初始化时配置的裁剪策略)
         await self._hot.append_context_block(
@@ -107,7 +104,6 @@ class StorageMemoryManager:
         if self._cold:
             await self._cold.archive_block(logic_id, session_id, block)
 
-    @qfaos_pytool("storage.archive_block")
     async def archive_context_block(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
@@ -115,40 +111,37 @@ class StorageMemoryManager:
         block: Annotated[ContextBlock, Field(description="要归档的逻辑原子块")],
     ) -> Annotated[None, Field(description="无返回值")]:
         """仅执行冷记忆归档。"""
-        if self._observability:
-            self._observability.record(
-                "system",
-                {
-                    "event": "storage.context_block.archive",
-                    "logic_id": logic_id,
-                    "session_id": session_id,
-                    "block_id": block.block_id,
-                },
-                "DEBUG",
-            )
+        self._observability.record(
+            "system",
+            {
+                "event": "storage.context_block.archive",
+                "logic_id": logic_id,
+                "session_id": session_id,
+                "block_id": block.block_id,
+            },
+            "DEBUG",
+        )
         if self._cold:
             await self._cold.archive_block(logic_id, session_id, block)
 
-    @qfaos_pytool("storage.read_snapshot")
     async def read_context_snapshot(
         self,
         request: Annotated[ContextLoadRequest, Field(description="上下文加载请求，包含 Token 预算与范围")],
     ) -> Annotated[ContextLoadResult, Field(description="包含系统提示词片段与历史对话块的聚合结果")]:
         """读取指定会话的上下文快照，集成热记忆、温记忆召回与画像注入。"""
-        if self._observability:
-            self._observability.record(
-                "system",
-                {
-                    "event": "storage.context_snapshot.read",
-                    "logic_id": request.logic_id,
-                    "session_id": request.session_id,
-                    "budget": {
-                        "max_input": request.budget.max_input_tokens if request.budget else None,
-                        "reserved_output": request.budget.reserved_output_tokens if request.budget else None,
-                    },
+        self._observability.record(
+            "system",
+            {
+                "event": "storage.context_snapshot.read",
+                "logic_id": request.logic_id,
+                "session_id": request.session_id,
+                "budget": {
+                    "max_input": request.budget.max_input_tokens if request.budget else None,
+                    "reserved_output": request.budget.reserved_output_tokens if request.budget else None,
                 },
-                "DEBUG",
-            )
+            },
+            "DEBUG",
+        )
 
         # 1. 并发获取各级记忆
         # 1.1 从热记忆读取基础快照 (含 System Parts 和 History Blocks)
@@ -187,7 +180,6 @@ class StorageMemoryManager:
             history_blocks=hot_result.history_blocks,
         )
 
-    @qfaos_pytool("storage.upsert_system_part")
     async def upsert_system_part(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
@@ -195,36 +187,33 @@ class StorageMemoryManager:
         part: Annotated[SystemPromptPart, Field(description="要更新或插入的系统提示词片段")],
     ) -> Annotated[None, Field(description="无返回值")]:
         """更新系统提示词片段。"""
-        if self._observability:
-            self._observability.record(
-                "system",
-                {
-                    "event": "storage.system_part.upsert",
-                    "logic_id": logic_id,
-                    "session_id": session_id,
-                    "source": part.source,
-                },
-                "DEBUG",
-            )
+        self._observability.record(
+            "system",
+            {
+                "event": "storage.system_part.upsert",
+                "logic_id": logic_id,
+                "session_id": session_id,
+                "source": part.source,
+            },
+            "DEBUG",
+        )
         await self._hot.upsert_system_part(logic_id, session_id, part)
 
-    @qfaos_pytool("storage.delete_history")
     async def delete_context_history(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
         session_id: Annotated[str, Field(description="会话 ID")],
     ) -> Annotated[None, Field(description="无返回值")]:
         """全量清理会话历史（包含热、温、冷记忆）。"""
-        if self._observability:
-            self._observability.record(
-                "system",
-                {
-                    "event": "storage.context_history.delete",
-                    "logic_id": logic_id,
-                    "session_id": session_id,
-                },
-                "INFO",
-            )
+        self._observability.record(
+            "system",
+            {
+                "event": "storage.context_history.delete",
+                "logic_id": logic_id,
+                "session_id": session_id,
+            },
+            "INFO",
+        )
         
         # 并发执行清理任务
         tasks = [self._hot.delete_context_history(logic_id=logic_id, session_id=session_id)]
@@ -237,35 +226,32 @@ class StorageMemoryManager:
             
         _ = await asyncio.gather(*tasks, return_exceptions=True)
 
-    @qfaos_pytool("storage.persist_state")
     async def persist_runtime_state(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
         session_id: Annotated[str, Field(description="会话 ID")],
-        state: Annotated[Mapping[str, JSONValue], Field(description="需要持久化的运行时状态字典")],
-    ) -> Annotated[dict[str, JSONValue], Field(description="保存成功的状态字典副本")]:
+        state: Annotated[Mapping[str, Serializable], Field(description="需要持久化的运行时状态字典")],
+    ) -> Annotated[dict[str, Serializable], Field(description="保存成功的状态字典副本")]:
         """持久化运行时状态。"""
-        if self._observability:
-            self._observability.record(
-                "system",
-                {
-                    "event": "storage.runtime_state.persist",
-                    "logic_id": logic_id,
-                    "session_id": session_id,
-                },
-                "DEBUG",
-            )
+        self._observability.record(
+            "system",
+            {
+                "event": "storage.runtime_state.persist",
+                "logic_id": logic_id,
+                "session_id": session_id,
+            },
+            "DEBUG",
+        )
         return await self._hot.persist_runtime_state(
             logic_id=logic_id,
             session_id=session_id,
             state=state,
         )
 
-    @qfaos_pytool("storage.load_state")
     async def load_runtime_state(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
         session_id: Annotated[str, Field(description="会话 ID")],
-    ) -> Annotated[dict[str, JSONValue], Field(description="加载出的运行时状态字典，若不存在则返回空字典")]:
+    ) -> Annotated[dict[str, Serializable], Field(description="加载出的运行时状态字典，若不存在则返回空字典")]:
         """加载运行时状态。"""
         return await self._hot.load_runtime_state(logic_id=logic_id, session_id=session_id)

@@ -5,7 +5,6 @@ from src.domain.context import (
     ContextBlock,
     ContextLoadRequest,
     ContextLoadResult,
-    JSONValue,
     SystemPromptPart,
 )
 from src.domain.types import Serializable
@@ -30,7 +29,7 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
         self.max_tokens: int | None = max_tokens
         
         self._hot_memory: dict[str, list[Serializable]] = {}
-        self._runtime_states: dict[str, dict[str, JSONValue]] = {}
+        self._runtime_states: dict[str, dict[str, Serializable]] = {}
         self._system_parts: dict[str, dict[str, Serializable]] = {}
 
     @override
@@ -123,8 +122,8 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
         self,
         logic_id: str,
         session_id: str,
-        state: Mapping[str, JSONValue],
-    ) -> dict[str, JSONValue]:
+        state: Mapping[str, Serializable],
+    ) -> dict[str, Serializable]:
         """持久化运行时状态字典。"""
         state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         payload = dict(state)
@@ -134,7 +133,7 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
     @override
     async def load_runtime_state(
         self, logic_id: str, session_id: str
-    ) -> dict[str, JSONValue]:
+    ) -> dict[str, Serializable]:
         """加载上次持久化的运行时状态。"""
         state_key = build_state_key(logic_id=logic_id, session_id=session_id)
         state = self._runtime_states.get(state_key, {})
