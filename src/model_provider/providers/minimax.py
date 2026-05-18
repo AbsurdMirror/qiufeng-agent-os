@@ -3,7 +3,6 @@ from dataclasses import dataclass, field
 from src.model_provider.litellm_lib import litellm
 
 from src.domain.models import ModelResponse
-from src.domain.errors import ModelTokenOverflowError
 from src.domain.types import Serializable
 from src.model_provider.contracts import RawModelProviderClient
 from src.model_provider.providers.litellm_adapter import (
@@ -108,23 +107,11 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
                 runtime_state=runtime_state,
             )
 
-        assert request.model_name is not None
-        assert request.messages is not None
         assert self._adapter is not None
 
         try:
-            # 计算需要预留给模型输出的 Token 数
-            reserved_output_tokens = request.max_tokens
-            assert reserved_output_tokens > 0
-
-            # 调用适配器进行裁剪与归一化 (包含 System Merging，返回 LiteLLM 格式)
-            messages = self._adapter.trim_messages(
-                request.messages,
-                model=self._model_name or "gpt-3.5-turbo",
-                trim_ratio=0.75,
-                reserved_output_tokens=reserved_output_tokens,
-                trace_id=request.trace_id,
-            )
+            # 由模型层内部基于 block 结构做最终裁剪，然后展开为 provider 消息。
+            messages = self._adapter.build_provider_messages(request)
 
             tools = None
             response_format = None
@@ -133,9 +120,6 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
             if request.output_model is not None:
                 # 使用 SchemaTranslator 转换为 LLM 友好的 JSON Schema
                 response_format = SchemaTranslator.model_to_schema(request.output_model, is_input=False)
-            
-            # litellm._turn_on_debug()
-            print("litellm.completion messages is: ", messages)
             response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
                 model = request.model_name,
                 messages = messages,
@@ -146,30 +130,6 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
                 response_format = response_format,
                 api_key = self._api_key,
                 base_url = self._base_url
-            )
-        except ModelTokenOverflowError as exc:
-            from src.domain.errors import format_user_facing_error
-
-            message = format_user_facing_error(
-                exc,
-                summary="MiniMax 请求 Token 超限",
-            )
-            print(message)
-
-            return ModelResponse(
-                success=False,
-                model_name=self._model_name or "minimax-model",
-                content="",
-                finish_reason="error",
-                provider_id=self.provider_id,
-                repair_reason="token_limit_exceeded",
-                raw={
-                    "reason": "token_limit_exceeded",
-                    "message": message,
-                    "budget": exc.budget,
-                    "actual": exc.actual,
-                    "runtime": runtime_state.to_dict(),
-                },
             )
         except Exception as exc:
             from src.domain.errors import format_user_facing_error
@@ -188,13 +148,13 @@ def _build_degraded_response(
 ) -> ModelResponse:
     """构造 LiteLLM 兼容的降级 raw 响应。"""
     return ModelResponse(
-        success=False,
         model_name="minimax-model",
-        content="",
+        success=False,
         finish_reason="error",
         provider_id="minimax",
-        repair_reason=runtime_state.reason or "minimax_runtime_unavailable",
-        raw={
+        error_code=runtime_state.reason or "minimax_runtime_unavailable",
+        error_message=runtime_state.reason or "minimax_runtime_unavailable",
+        raw_response={
             "status": runtime_state.status,
             "reason": runtime_state.reason or "minimax_runtime_unavailable",
             "runtime": runtime_state.to_dict(),

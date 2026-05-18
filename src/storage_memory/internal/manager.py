@@ -135,10 +135,7 @@ class StorageMemoryManager:
                 "event": "storage.context_snapshot.read",
                 "logic_id": request.logic_id,
                 "session_id": request.session_id,
-                "budget": {
-                    "max_input": request.budget.max_input_tokens if request.budget else None,
-                    "reserved_output": request.budget.reserved_output_tokens if request.budget else None,
-                },
+                "max_loaded_tokens": request.max_loaded_tokens,
             },
             "DEBUG",
         )
@@ -150,8 +147,10 @@ class StorageMemoryManager:
         # 1.2 如果需要画像补丁且画像模块可用
         profile_task = None
         if request.include_profile_patch and self._profile:
-            # 注意：profile 接口通常需要 user_id，此处暂时假设逻辑层能通过 session 获取
-            profile_task = asyncio.create_task(self._profile.get_profile(request.session_id))
+            # 画像查询应绑定“主体身份”，而不是会话分区键。
+            # 因此这里优先使用 actor_id；若缺失则跳过画像读取，避免错误地拿 session_id 当 actor_id。
+            if request.actor_id:
+                profile_task = asyncio.create_task(self._profile.get_profile(request.actor_id))
 
         # 1.3 如果需要温记忆召回且温记忆模块可用
         # warm_task = None

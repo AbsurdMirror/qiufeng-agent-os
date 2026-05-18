@@ -11,12 +11,15 @@
 """
 from .bootstrap import initialize
 from src.domain.models import (
-    ModelMessage,
+    AssistantMessage,
     ModelRequest,
     ModelResponse,
     ModelUsage,
+    SystemMessage,
+    ToolCallRequest,
+    ToolResultMessage,
+    UserMessage,
 )
-from src.domain.models import ParsedToolCall
 from .exports import ModelProviderExports
 from .providers.litellm_adapter import (
     LiteLLMRuntimeState,
@@ -36,16 +39,19 @@ from .validators.output_parser import (
 
 __all__ = [
     "LiteLLMRuntimeState",
-    "ModelMessage",
     "ModelProviderExports",
     "ModelRequest",
     "ModelResponse",
     "ModelUsage",
+    "AssistantMessage",
     "MiniMaxModelProviderClient",
     "MiniMaxRuntimeState",
-    "ParsedToolCall",
     "SchemaValidationError",
+    "SystemMessage",
+    "ToolCallRequest",
     "ToolCallValidationError",
+    "ToolResultMessage",
+    "UserMessage",
     "initialize",
     "probe_litellm_runtime",
     "ModelRouter",

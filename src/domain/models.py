@@ -2,85 +2,233 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-import json
-from typing import Literal, TypeAlias, cast
+from typing import Literal, Protocol, TypeAlias, cast
+
 from pydantic import BaseModel
 
-from src.domain.capabilities import CapabilityDescription, CapabilityRequest
+from src.domain.capabilities import CapabilityDescription
 from src.domain.types import Serializable
 
 
-ModelMessageRole: TypeAlias = Literal["system", "user", "assistant", "tool"]
+MessageKind: TypeAlias = Literal["system", "user", "assistant", "tool"]
 
 @dataclass(frozen=True)
-class ToolCallFunction:
-    name: str
+class ToolCallRequest:
+    """模型发起的一次工具调用请求。
+
+    该对象只负责表达“模型要调用哪个工具、传什么参数”，
+    不掺杂执行层的 CapabilityRequest、metadata 等信息。
+    """
+
+    call_id: str
+    tool_name: str
     arguments: Mapping[str, Serializable]
 
     def serialize(self) -> Serializable:
-        res = {
-            "name": self.name,
-            "arguments": json.dumps(self.arguments, ensure_ascii=False),
+        """序列化为稳定的结构化对象。"""
+        return {
+            "call_id": self.call_id,
+            "tool_name": self.tool_name,
+            "arguments": dict(self.arguments),
         }
-        print("ToolCallFunction serialize: ", res)
-        return res
 
     @classmethod
-    def deserialize(cls, data: Serializable) -> "ToolCallFunction":
+    def deserialize(cls, data: Serializable) -> "ToolCallRequest":
+        """从可序列化对象恢复工具调用请求。"""
         assert isinstance(data, Mapping)
+        raw_arguments = data.get("arguments", {})
+        assert isinstance(raw_arguments, Mapping)
         return cls(
-            name=cast(str, data.get("name")),
-            arguments=cast(Mapping[str, Serializable], data.get("arguments")),
+            call_id=cast(str, data.get("call_id")),
+            tool_name=cast(str, data.get("tool_name")),
+            arguments=cast(Mapping[str, Serializable], raw_arguments),
         )
 
 @dataclass(frozen=True)
-class ToolInvocation:
-    id: str
-    function: ToolCallFunction
-    type: Literal["function"] = "function"
+class SystemMessage:
+    """系统消息。
+
+    系统消息只承担“模型行为约束”的职责，因此字段保持最小化：
+    - `content`：系统提示词正文
+    - `token_count`：按统一估算口径计算出的 token 数
+    """
+
+    content: str
+    token_count: int
+    role: Literal["system"] = field(init=False, default="system")
 
     def serialize(self) -> Serializable:
-        res =  {
-            "id": self.id,
-            "type": self.type,
-            "function": self.function.serialize(),
+        return {
+            "message_type": "system",
+            "content": self.content,
+            "token_count": self.token_count,
         }
-        print("ToolInvocation serialize: ", res)
-        return res
 
-    @classmethod
-    def deserialize(cls, data: Serializable) -> "ToolInvocation":
-        assert isinstance(data, Mapping)
-        return cls(
-            id=cast(str, data.get("id")),
-            type=cast(Literal["function"], data.get("type")),
-            function=ToolCallFunction.deserialize(data.get("function"))
-        )
 
 @dataclass(frozen=True)
-class ParsedToolCall:
-    invocation: ToolInvocation
-    request: CapabilityRequest
+class UserMessage:
+    """用户消息。"""
+
+    content: str
+    token_count: int
+    role: Literal["user"] = field(init=False, default="user")
+
+    def serialize(self) -> Serializable:
+        return {
+            "message_type": "user",
+            "content": self.content,
+            "token_count": self.token_count,
+        }
+
+
+@dataclass(frozen=True)
+class AssistantMessage:
+    """助手消息。
+
+    说明：
+    - 当模型直接回答时，`content` 为答案文本，`tool_calls` 为空。
+    - 当模型发起工具调用时，`tool_calls` 非空，`content` 可为空或为补充说明。
+    - `token_count` 记录“本条 assistant 消息整体”的 token 数，
+      已经包含 content 与 tool_calls 的综合成本。
+    """
+
+    content: str | None
+    token_count: int
+    tool_calls: tuple[ToolCallRequest, ...] = ()
+    role: Literal["assistant"] = field(init=False, default="assistant")
+
+    def serialize(self) -> Serializable:
+        return {
+            "message_type": "assistant",
+            "content": self.content,
+            "token_count": self.token_count,
+            "tool_calls": [tool_call.serialize() for tool_call in self.tool_calls],
+        }
 
     @property
-    def call_id(self) -> str | None:
-        return self.invocation.id
+    def has_tool_calls(self) -> bool:
+        """判断当前助手消息是否包含工具调用。"""
+        return bool(self.tool_calls)
+
+
+@dataclass(frozen=True)
+class ToolResultMessage:
+    """工具执行结果消息。
+
+    重要语义全部提升为显式字段，不再依赖 metadata：
+    - `is_error` / `error_code` / `error_message`
+    - `requires_user_approval` / `ticket_id`
+    - `output`：工具执行的结构化输出
+    """
+
+    call_id: str
+    tool_name: str
+    content: str
+    output: Serializable | None
+    is_error: bool
+    error_code: str | None
+    error_message: str | None
+    requires_user_approval: bool
+    ticket_id: str | None
+    token_count: int
+    role: Literal["tool"] = field(init=False, default="tool")
+
+    def serialize(self) -> Serializable:
+        return {
+            "message_type": "tool",
+            "call_id": self.call_id,
+            "tool_name": self.tool_name,
+            "content": self.content,
+            "output": self.output,
+            "is_error": self.is_error,
+            "error_code": self.error_code,
+            "error_message": self.error_message,
+            "requires_user_approval": self.requires_user_approval,
+            "ticket_id": self.ticket_id,
+            "token_count": self.token_count,
+        }
+
+
+ConversationMessage: TypeAlias = SystemMessage | UserMessage | AssistantMessage | ToolResultMessage
+
+
+class SystemPromptPartLike(Protocol):
+    """供 ModelRequest 使用的系统提示词协议。
+
+    这里使用结构化协议而不是直接引用 `SystemPromptPart`，
+    目的是打断 `domain.context` 与 `domain.models` 的循环依赖。
+    """
 
     @property
-    def capability_id(self) -> str:
-        return self.request.capability_id
+    def source(self) -> str:
+        ...
 
     @property
-    def tool_name(self) -> str:
-        return self.invocation.function.name
+    def content(self) -> str:
+        ...
+
+
+class ContextBlockLike(Protocol):
+    """供 ModelRequest 使用的上下文块协议。"""
 
     @property
-    def payload(self) -> dict[str, Serializable]:
-        return self.request.payload
+    def block_id(self) -> str:
+        ...
 
     @property
-    def metadata(self) -> dict[str, object]:
-        return self.request.metadata
+    def kind(self) -> str:
+        ...
+
+    @property
+    def token_count(self) -> int:
+        ...
+
+    @property
+    def messages(self) -> tuple[ConversationMessage, ...]:
+        ...
+
+
+def serialize_message(message: ConversationMessage) -> Serializable:
+    """统一序列化任意消息对象。"""
+    return message.serialize()
+
+
+def deserialize_message(data: Serializable) -> ConversationMessage:
+    """统一反序列化任意消息对象。"""
+    assert isinstance(data, Mapping)
+    message_type = cast(str, data.get("message_type"))
+
+    if message_type == "system":
+        return SystemMessage(
+            content=cast(str, data.get("content")),
+            token_count=cast(int, data.get("token_count")),
+        )
+    if message_type == "user":
+        return UserMessage(
+            content=cast(str, data.get("content")),
+            token_count=cast(int, data.get("token_count")),
+        )
+    if message_type == "assistant":
+        raw_tool_calls = cast(list[Serializable], data.get("tool_calls", []))
+        return AssistantMessage(
+            content=cast(str | None, data.get("content")),
+            token_count=cast(int, data.get("token_count")),
+            tool_calls=tuple(ToolCallRequest.deserialize(raw) for raw in raw_tool_calls),
+        )
+    if message_type == "tool":
+        return ToolResultMessage(
+            call_id=cast(str, data.get("call_id")),
+            tool_name=cast(str, data.get("tool_name")),
+            content=cast(str, data.get("content")),
+            output=cast(Serializable | None, data.get("output")),
+            is_error=cast(bool, data.get("is_error")),
+            error_code=cast(str | None, data.get("error_code")),
+            error_message=cast(str | None, data.get("error_message")),
+            requires_user_approval=cast(bool, data.get("requires_user_approval")),
+            ticket_id=cast(str | None, data.get("ticket_id")),
+            token_count=cast(int, data.get("token_count")),
+        )
+    raise ValueError(f"Unsupported message_type: {message_type}")
 
 
 @dataclass(frozen=True)
@@ -94,115 +242,32 @@ class ModelGenerationConfig:
     max_retries: int = 3
 
 
-@dataclass(frozen=True)
-class ModelMessage:
-    """
-    模型对话消息的标准结构。
-    
-    Attributes:
-        role: 角色标识（如 "system", "user", "assistant"）。
-        content: 消息内容载荷。
-    """
-    role: ModelMessageRole
-    content: str | None
-    tool_calls: tuple[ToolInvocation, ...] = ()
-    tool_call_id: str | None = None
-    tool_name: str | None = None
-    tool_call_out: Serializable | None = None
-    metadata: dict[str, Serializable] = field(default_factory=dict)
-
-    @property
-    def has_tool_calls(self) -> bool:
-        return bool(self.tool_calls)
-
-    @property
-    def is_tool_message(self) -> bool:
-        return self.role == "tool"
-
-    @classmethod
-    def tool_out_message(
-        cls,
-        tool_call: ParsedToolCall,
-        output: Serializable,
-    ) -> ModelMessage:
-        return ModelMessage(
-            role="tool",
-            content=json.dumps(output, ensure_ascii=False),
-            tool_call_id=tool_call.call_id,
-            tool_name=tool_call.tool_name,
-            tool_call_out=output,
-        )
-
-
-    def serialize(self) -> Serializable:
-        return {
-            "role": self.role,
-            "content":  "" if self.content is None else self.content,
-            "tool_calls": [call.serialize() for call in self.tool_calls],
-            "tool_call_id": "" if self.tool_call_id is None else self.tool_call_id,
-            "tool_name": self.tool_name,
-            "tool_call_out":  "" if self.tool_call_out is None else self.tool_call_out,
-            "metadata": self.metadata,
-        }
-    
-    @classmethod
-    def deserialize(cls, data: Serializable) -> ModelMessage:
-        assert isinstance(data, Mapping)
-        return cls(
-            role=cast(ModelMessageRole, data.get("role")),
-            content=cast(str, data.get("content")),
-            tool_calls=tuple(ToolInvocation.deserialize(call) for call in cast(list[Serializable], data.get("tool_calls"))),
-            tool_call_id=cast(str, data.get("tool_call_id")),
-            tool_name=cast(str, data.get("tool_name")),
-            tool_call_out= cast(Serializable, data.get("tool_call_out")),
-            metadata=cast(dict[str, Serializable], data.get("metadata")),
-        )
-
-@dataclass(frozen=True)
-class ModelToolResultMessage:
-    """工具执行结果的一等领域模型。"""
-
-    tool_call_id: str
-    tool_name: str
-    content: str
-    tool_call_out: Serializable | None = None
-    metadata: dict[str, Serializable] = field(default_factory=dict)
-
-    def to_model_message(self) -> ModelMessage:
-        return ModelMessage(
-            role="tool",
-            content=self.content,
-            tool_call_id=self.tool_call_id,
-            tool_name=self.tool_name,
-            tool_call_out=self.tool_call_out,
-            metadata=self.metadata,
-        )
-
-
 @dataclass(frozen=True, init=False)
 class ModelRequest:
+    """模型推理请求。
+
+    新设计中，编排层不再把上下文提前裁成扁平消息列表，而是把：
+    - `system_parts`
+    - `context_blocks`
+    原样交给模型层。
+
+    这样模型层才能基于目标模型窗口做最终裁剪，并保证工具请求/响应块不会被拆开。
     """
-    模型推理请求的统一输入参数模型。
-    
-    设计意图：
-    将各个供应商（如 OpenAI, Minimax）繁杂的特定参数统一抽象，
-    供上层编排引擎以标准化的方式发起推理请求。
-    """
+
     trace_id: str
-    messages: tuple[ModelMessage, ...]
-    model_name: str | None = None
-    model_tag: str | None = None
-    tools: tuple[CapabilityDescription, ...] = ()
-    generation_config: ModelGenerationConfig = field(default_factory=ModelGenerationConfig)
-    metadata: dict[str, object] = field(default_factory=dict)
+    model_name: str
+    system_parts: tuple[SystemPromptPartLike, ...]
+    context_blocks: tuple[ContextBlockLike, ...]
+    tools: tuple[CapabilityDescription, ...]
+    generation_config: ModelGenerationConfig
 
     def __init__(
         self,
         *,
         trace_id: str,
-        messages: tuple[ModelMessage, ...],
-        model_name: str | None = None,
-        model_tag: str | None = None,
+        model_name: str,
+        system_parts: tuple[SystemPromptPartLike, ...],
+        context_blocks: tuple[ContextBlockLike, ...],
         tools: tuple[CapabilityDescription, ...] = (),
         generation_config: ModelGenerationConfig | None = None,
         temperature: float | None = None,
@@ -210,7 +275,6 @@ class ModelRequest:
         max_tokens: int | None = None,
         output_model: type[BaseModel] | None = None,
         max_retries: int | None = None,
-        metadata: dict[str, object] | None = None,
     ) -> None:
         resolved_generation_config = generation_config or ModelGenerationConfig()
         resolved_generation_config = replace(
@@ -222,12 +286,11 @@ class ModelRequest:
             max_retries=max_retries if max_retries is not None else resolved_generation_config.max_retries,
         )
         object.__setattr__(self, "trace_id", trace_id)
-        object.__setattr__(self, "messages", messages)
         object.__setattr__(self, "model_name", model_name)
-        object.__setattr__(self, "model_tag", model_tag)
+        object.__setattr__(self, "system_parts", system_parts)
+        object.__setattr__(self, "context_blocks", context_blocks)
         object.__setattr__(self, "tools", tools)
         object.__setattr__(self, "generation_config", resolved_generation_config)
-        object.__setattr__(self, "metadata", dict(metadata or {}))
 
     @property
     def temperature(self) -> float:
@@ -252,13 +315,13 @@ class ModelRequest:
 
 @dataclass(frozen=True)
 class ModelUsage:
-    """模型推理的 Token 消耗统计"""
+    """模型一次真实调用返回的 usage 统计。"""
+
     input_tokens: int | None = None
     output_tokens: int | None = None
     total_tokens: int | None = None
 
     def to_dict(self) -> dict[str, int | None]:
-        """将 Usage 转换为字典格式"""
         return {
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
@@ -268,33 +331,29 @@ class ModelUsage:
 
 @dataclass(frozen=True)
 class ModelResponse:
+    """模型推理结果。
+
+    新语义约束：
+    - `assistant_message` 是模型输出的唯一真源。
+    - 文本回答从 `assistant_message.content` 读取。
+    - 工具调用从 `assistant_message.tool_calls` 读取。
+    - `error_code` / `error_message` 专门表达失败原因，不再复用 `repair_reason`。
     """
-    模型推理结果的统一输出模型。
-    
-    Attributes:
-        model_name: 实际提供服务的模型名称。
-        content: 模型返回的文本结果。
-        finish_reason: 推理停止的原因（如 "stop", "length"）。
-        provider_id: 底层供应商标识（如 "openai", "in_memory"）。
-        usage: 此次推理的 Token 消耗量。
-        raw: 供应商返回的原始 JSON 数据，用于 Debug 和兜底。
-    """
+
     model_name: str
-    content: str | None
-    success: bool = True
+    success: bool
+    assistant_message: AssistantMessage | None = None
     finish_reason: str | None = None
     provider_id: str | None = None
     usage: ModelUsage | None = None
-    parsed: object | None = None
-    tool_calls: tuple[ParsedToolCall, ...] = ()
-    message: ModelMessage | None = None
-    repair_reason: str | None = None
-    raw: dict[str, object] = field(default_factory=dict)
+    parsed_output: object | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    raw_response: dict[str, object] = field(default_factory=dict)
 
     @property
-    def assistant_message(self) -> ModelMessage | None:
-        return self.message
-
-    @property
-    def tool_invocations(self) -> tuple[ToolInvocation, ...]:
-        return tuple(item.invocation for item in self.tool_calls)
+    def tool_calls(self) -> tuple[ToolCallRequest, ...]:
+        """返回助手消息中的全部工具调用。"""
+        if self.assistant_message is None:
+            return ()
+        return self.assistant_message.tool_calls

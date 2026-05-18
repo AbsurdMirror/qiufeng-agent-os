@@ -22,6 +22,87 @@ from src.orchestration_engine.context.execution_context import ExecutionContext,
 from src.observability_hub.cli.tailer import CLILogTailer
 from pytools.baidu_ocr_tool import BaiduOCRTool
 
+
+@dataclass(frozen=True)
+class RuntimeOptions:
+    """运行时启动参数。"""
+
+    mode: str
+    host: str
+    port: int
+    route: str
+
+
+def _build_startup_parser(*, add_help: bool) -> argparse.ArgumentParser:
+    """构建启动参数解析器。"""
+
+    parser = argparse.ArgumentParser(description="账单管理智能体", add_help=add_help)
+    _ = parser.add_argument(
+        "--mode",
+        choices=("http", "feishu"),
+        default="http",
+        help="运行模式：默认使用本地 HTTP 调试模式。",
+    )
+    _ = parser.add_argument("--host", default="127.0.0.1", help="HTTP 模式监听地址。")
+    _ = parser.add_argument("--port", type=int, default=18080, help="HTTP 模式监听端口。")
+    _ = parser.add_argument("--route", default="/send", help="HTTP 模式消息发送路由。")
+    _ = parser.add_argument("--console-log", action="store_true", help="是否在控制台打印实时日志")
+    return parser
+
+
+def _parse_runtime_options(argv: list[str]) -> RuntimeOptions:
+    """在模块初始化阶段解析必要启动参数。"""
+
+    parser = _build_startup_parser(add_help=False)
+    args, _unknown = parser.parse_known_args(argv)
+    mode = getattr(args, "mode", "http")
+    host = getattr(args, "host", "127.0.0.1")
+    port = getattr(args, "port", 18080)
+    route = getattr(args, "route", "/send")
+    assert isinstance(mode, str)
+    assert isinstance(host, str)
+    assert isinstance(port, int)
+    assert isinstance(route, str)
+    return RuntimeOptions(
+        mode=mode,
+        host=host,
+        port=port,
+        route=route,
+    )
+
+
+def _read_secret_file(path: Path, label: str) -> str:
+    """读取本地密钥文件。"""
+
+    if not path.exists():
+        raise FileNotFoundError(f"{label} 文件不存在: {path}")
+    return path.read_text(encoding="utf-8").strip()
+
+
+def _build_channel_config(
+    *,
+    base_dir: Path,
+    runtime_options: RuntimeOptions,
+) -> Config.channel.Feishu | Config.channel.HTTP:
+    """根据启动参数构建渠道配置。"""
+
+    if runtime_options.mode == "http":
+        return Config.channel.HTTP(
+            host=runtime_options.host,
+            port=runtime_options.port,
+            route=runtime_options.route,
+            default_user_id="bill-agent-http-user",
+            request_timeout_seconds=120.0,
+        )
+
+    feishu_secret = _read_secret_file(base_dir / "feishu_secret", "feishu_secret")
+    feishu_id = _read_secret_file(base_dir / "feishu_id", "feishu_id")
+    return Config.channel.Feishu(
+        app_id=feishu_id,
+        app_secret=feishu_secret,
+        mode=Config.channel.feishu.Mode.LongConnection,
+    )
+
 def _tool_error(error: Exception | str, code: str = "TOOL_ERROR") -> dict[str, Serializable]:
     return {"code": code, "error": str(error)}
 
@@ -275,18 +356,8 @@ class BillManager:
 # --- Agent 脚本主体 ---
 
 base_dir = Path(__file__).parent
-
-# 1. 飞书渠道配置初始化
-feishu_secret_path = base_dir / "feishu_secret"
-feishu_secret = feishu_secret_path.read_text(encoding="utf-8").strip()
-feishu_id_path = base_dir / "feishu_id"
-feishu_id = feishu_id_path.read_text(encoding="utf-8").strip()
-
-feishu_cfg = Config.channel.Feishu(
-    app_id=feishu_id,
-    app_secret=feishu_secret,
-    mode=Config.channel.feishu.Mode.LongConnection, # 使用枚举值
-)
+runtime_options = _parse_runtime_options(sys.argv[1:])
+channel_cfg = _build_channel_config(base_dir=base_dir, runtime_options=runtime_options)
 
 # 2. MiniMax 模型配置初始化
 minimax_api_key_path = base_dir / "minimax_api_key"
@@ -309,7 +380,7 @@ log_cfg = Config.observability.Jsonl(
 
 # 4. 组装总配置并创建 QFAOS 实例
 config = Config.QFAConfig(
-    channel=feishu_cfg,
+    channel=channel_cfg,
     models=[minimax_cfg],
     memory=memory_cfg,
     observability=log_cfg,
@@ -329,17 +400,36 @@ baidu_api_key = (base_dir / "baidu_ocr_api_key").read_text(encoding="utf-8").str
 baidu_secret_key = (base_dir / "baidu_ocr_secret_key").read_text(encoding="utf-8").strip()
 ocr_tool = BaiduOCRTool(api_key=baidu_api_key, secret_key=baidu_secret_key)
 
+def _format_bill_lines(bills: list[BillCardItem]) -> str:
+    """将账单列表渲染为适合 HTTP 文本返回的摘要。"""
+
+    lines = ["账单明细："]
+    for bill in bills:
+        lines.append(
+            f"- ID={bill.id} | 日期={bill.date} | 分类={bill.category} | 金额=¥{bill.amount:,.2f} | 备注={bill.remark or '无'}"
+        )
+    total_sum = sum(b.amount for b in bills)
+    lines.append(f"合计：¥{total_sum:,.2f}")
+    return "\n".join(lines)
+
 async def _send_tool_card(tool_name: str, tool_desc: str, tool_msg: str) -> None:
-    """发送工具调用的飞书卡片消息。"""
+    """发送工具调用提示；HTTP 模式下降级为纯文本。"""
     session = _current_session_ctx.get()
     if session:
-        _ = await session.send_feishu_card_message(
-            template_id="AAqeKTOLQ5WlC",
-            template_variable={
-                "tool_name": tool_name,
-                "tool_desc": tool_desc,
-                "tool_msg": tool_msg
-            }
+        reply_channel = session.event.platform
+        if reply_channel == Config.Channel.Feishu:
+            _ = await session.send_feishu_card_message(
+                template_id="AAqeKTOLQ5WlC",
+                template_variable={
+                    "tool_name": tool_name,
+                    "tool_desc": tool_desc,
+                    "tool_msg": tool_msg
+                }
+            )
+            return
+        _ = await session.send_message(
+            reply_channel,
+            f"[工具调用]\n工具：{tool_name}\n说明：{tool_desc}\n结果：\n{tool_msg}",
         )
 
 # 5. 定义账单管理工具 (pytools)
@@ -538,15 +628,20 @@ async def get_statistics(
 async def send_bill_card(
     bills: Annotated[list[BillCardItem], Field(description="账单明细列表，每项为 BillCardItem（包含 id, category, date, amount, remark）")]
 ) -> Annotated[Serializable, Field(description="卡片发送操作的结果")]:
-    """将账单明细以美观的飞书卡片形式发送给用户。"""
+    """将账单明细发送给用户；HTTP 模式下降级为文本摘要。"""
     try:
         session = _current_session_ctx.get()
         if not session:
             return _tool_error(RuntimeError("Session context not found"))
+        reply_channel = session.event.platform
 
         if not bills:
-            _ = await session.send_message(Config.Channel.Feishu, "没有找到符合条件的账单。")
+            _ = await session.send_message(reply_channel, "没有找到符合条件的账单。")
             return "No bills to send"
+
+        if reply_channel == Config.Channel.HTTP:
+            _ = await session.send_message(reply_channel, _format_bill_lines(bills))
+            return "账单文本已发送"
 
         total_sum = sum(b.amount for b in bills)
         formatted_bills: list[dict[str, Serializable]] = []
@@ -582,25 +677,40 @@ async def send_bill_card(
 @agent.custom_execute
 async def execute(event: ExecutionEvent, ctx: ExecutionContext) -> None:
     """账单管理智能体核心编排逻辑。"""
-    
+    is_http_channel = event.channel == Config.Channel.HTTP
+    if is_http_channel:
+        display_instruction = (
+            "4. **可视化展示**：当用户要求查看账单明细、查询账单或获取统计后的明细时，"
+            "**必须调用 `send_bill_card` 工具**，通过文本摘要展示账单列表。"
+        )
+    else:
+        display_instruction = (
+            "4. **可视化展示**：当用户要求查看账单明细、查询账单或获取统计后的明细时，"
+            "**必须调用 `send_bill_card` 工具**，将账单列表以卡片形式展示给用户，而不是直接输出文本列表。"
+        )
+    query_instruction = (
+        "- 当你查询到账单数据后，请立即调用 `send_bill_card` 工具进行展示。发送完成后，不需要再输出重复的账单列表，只需要简短确认已发送。"
+        if is_http_channel
+        else "- 当你查询到账单数据后，请立即调用 `send_bill_card` 工具进行展示。发送账单后，不需要再输出文本账单，只需要回复'已发送账单'。"
+    )
     system_prompt = f"""
     你是一个极简、高效的账单管理助手。你具备以下自动化处理能力：
     1. **主动询问**：如果用户提供的账单信息不完整（如缺少金额），请主动询问用户。
     2. **智能推测**：根据用户的描述自动推测最合适的账单分类（例如“吃火锅”推测为“餐饮”）。
     3. **自动备注**：根据上下文自动为账单补充有意义的备注信息。
-    4. **可视化展示**：当用户要求查看账单明细、查询账单或获取统计后的明细时，**必须调用 `send_bill_card` 工具**，将账单列表以卡片形式展示给用户，而不是直接输出文本列表。
+    {display_instruction}
     
     **重要指令**
     - 账单的分类是固定的，你在添加或修改账单的分类时，必须保证分类在已存在的分类列表中。
     - 回答用户账单信息时必须是真的调用工具查询到的账单信息，不能你自己编造。尤其是新建账单后一定要再次读取验证。
-    - 当你查询到账单数据后，请立即调用 `send_bill_card` 工具进行展示。发送账单后，不需要再输出文本账单，只需要回复'已发送账单'。
+    {query_instruction}
     - 备注要尽量详细的记录这笔费用的情况，而不是像分类那样简单的一个词。
 
     请直接根据用户的意图调用工具或直接回答用户问题。
 
     今天的日期是: {datetime.now().strftime("%Y-%m-%d")}, 星期{datetime.now().strftime("%A")}
     """
-    session_ctx = ctx.get_session_ctx(event.session_id)
+    session_ctx = ctx.get_session_ctx(event.logic_id, event.session_id)
     
     # 注入系统提示词
     if event.session_id not in has_inject_system_prompt_sessions:
@@ -619,6 +729,7 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
     """执行具体的业务流逻辑。"""
     
     user_input = ""
+    reply_channel = event.channel
     
     # --- 1. 处理输入 (TextMessage / ImageMessage) ---
     if event.type == Config.channel.Event.TextMessage:
@@ -626,7 +737,7 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
     elif event.type == Config.channel.Event.ImageMessage:
         image_key = event.payload
         session_ctx.record("bill.event.image", {"image_key": image_key}, level="INFO")
-        _ = await session_ctx.send_message(Config.Channel.Feishu, "收到图片，正在识别中...")
+        _ = await session_ctx.send_message(reply_channel, "收到图片，正在识别中...")
         try:
             # 1. 下载图片
             local_path = await session_ctx.download_image(image_key)
@@ -635,7 +746,7 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
             ocr_res = ocr_tool.recognize_text(image_path=local_path)
             
             if not ocr_res.get("success"):
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"图片识别失败: {ocr_res.get('error_msg')}")
+                _ = await session_ctx.send_message(reply_channel, f"图片识别失败: {ocr_res.get('error_msg')}")
                 return
             
             words = [w.get("words", "") for w in cast(list[dict[str, str]], ocr_res.get("words_result", []))]
@@ -647,7 +758,7 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
             user_input = f"我上传了一张图片，根据图片内容处理一下。以下是 OCR 识别出的文字内容：\n\n{ocr_text}"
         except Exception as e:
             session_ctx.record("bill.ocr.error", {"error": str(e)}, level="ERROR")
-            _ = await session_ctx.send_message(Config.Channel.Feishu, f"处理图片出错: {str(e)}")
+            _ = await session_ctx.send_message(reply_channel, f"处理图片出错: {str(e)}")
             return
     else:
         session_ctx.record("bill.event.ignored", {"reason": "not_text_or_image_message"}, level="DEBUG")
@@ -669,15 +780,19 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
         
         if model_output.model_response.success:
             answer = model_output.response_text or "抱歉，我未能生成有效的回复。"
-            _ = await session_ctx.send_message(Config.Channel.Feishu, answer.lstrip("\n"))
+            _ = await session_ctx.send_message(reply_channel, answer.lstrip("\n"))
         else:
-            _ = await session_ctx.send_message(Config.Channel.Feishu, f"模型执行失败: {model_output.model_response.repair_reason}")
+            _ = await session_ctx.send_message(
+                reply_channel,
+                f"模型执行失败: {model_output.model_response.error_message}",
+            )
             
     except Exception as e:
-        _ = await session_ctx.send_message(Config.Channel.Feishu, f"执行出错: {format_user_facing_error(e, summary='')}")
+        _ = await session_ctx.send_message(reply_channel, f"执行出错: {format_user_facing_error(e, summary='')}")
 
 async def _handle_cli_command(user_input: str, session_ctx: SessionExecutionContext) -> None:
         session_ctx.record("bill.mode.cli", {"input": user_input}, level="INFO")
+        reply_channel = session_ctx.event.platform
         parts = user_input[1:].split()
         cmd = parts[0] if parts else ""
         args = parts[1:]
@@ -695,7 +810,7 @@ async def _handle_cli_command(user_input: str, session_ctx: SessionExecutionCont
                       + "/get_statistics - 获取账单统计\n" \
                       + "/clear - 清除当前会话的上下文记忆\n" \
                       + "/help - 显示此帮助信息\n"
-            _ = await session_ctx.send_message(Config.Channel.Feishu, help_text)
+            _ = await session_ctx.send_message(reply_channel, help_text)
             return
 
         # 完整的命令行映射逻辑
@@ -711,20 +826,20 @@ async def _handle_cli_command(user_input: str, session_ctx: SessionExecutionCont
                 # _ = await session_ctx.send_message(Config.Channel.Feishu, "上下文记忆已清除。")
             elif cmd == "add_category" and len(args) >= 1:
                 res = bill_manager.add_category(args[0])
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"分类添加{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(reply_channel, f"分类添加{'成功' if res else '失败'}")
             elif cmd == "delete_category" and len(args) >= 1:
                 res = bill_manager.delete_category(args[0])
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"分类删除{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(reply_channel, f"分类删除{'成功' if res else '失败'}")
             elif cmd == "list_categories":
                 res = bill_manager.list_categories()
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"当前分类: {', '.join(res)}")
+                _ = await session_ctx.send_message(reply_channel, f"当前分类: {', '.join(res)}")
             elif cmd == "add_bill" and len(args) >= 3:
                 category = args[0]
                 amount = float(args[1])
                 date = args[2]
                 remark = args[3] if len(args) > 3 and args[3] != "-" else ""
                 res_id = bill_manager.add_bill(category, amount, date, remark)
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单添加成功，ID: {res_id}")
+                _ = await session_ctx.send_message(reply_channel, f"账单添加成功，ID: {res_id}")
             elif cmd == "update_bill" and len(args) >= 1:
                 bill_id = int(args[0])
                 category = args[1] if len(args) > 1 and args[1] != "-" else None
@@ -732,36 +847,35 @@ async def _handle_cli_command(user_input: str, session_ctx: SessionExecutionCont
                 date = args[3] if len(args) > 3 and args[3] != "-" else None
                 remark = args[4] if len(args) > 4 and args[4] != "-" else None
                 res = bill_manager.update_bill(bill_id, category, amount, date, remark)
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单修改{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(reply_channel, f"账单修改{'成功' if res else '失败'}")
             elif cmd == "delete_bill" and len(args) >= 1:
                 res = bill_manager.delete_bill(int(args[0]))
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单删除{'成功' if res else '失败'}")
+                _ = await session_ctx.send_message(reply_channel, f"账单删除{'成功' if res else '失败'}")
             elif cmd == "get_bill" and len(args) >= 1:
                 res = bill_manager.get_bill_by_id(int(args[0]))
                 if res:
-                    _ = await session_ctx.send_message(Config.Channel.Feishu, f"账单详情: {res}")
+                    _ = await session_ctx.send_message(reply_channel, f"账单详情: {res}")
                 else:
-                    _ = await session_ctx.send_message(Config.Channel.Feishu, "未找到该账单")
+                    _ = await session_ctx.send_message(reply_channel, "未找到该账单")
             elif cmd == "query_bills":
                 res = bill_manager.query_bills()
                 resp = "\n".join([f"ID:{b['id']} | {b['date']} | {b['category']} | {b['amount']} | {b['remark'] or ''}" for b in res])
-                _ = await session_ctx.send_message(Config.Channel.Feishu, resp or "暂无账单记录")
+                _ = await session_ctx.send_message(reply_channel, resp or "暂无账单记录")
             elif cmd == "get_statistics":
                 res = bill_manager.get_statistics()
                 resp = f"总额: {res['total_sum']}, 总笔数: {res['total_count']}\n分类统计: "
                 by_category = cast(list[dict[str, Serializable]], res['by_category'])
                 resp += ", ".join([f"{c['category']}: {c['total_amount']}" for c in by_category])
-                _ = await session_ctx.send_message(Config.Channel.Feishu, resp)
+                _ = await session_ctx.send_message(reply_channel, resp)
             else:
-                _ = await session_ctx.send_message(Config.Channel.Feishu, f"未知命令或参数不足: {cmd}，输入 /help 查看支持的命令。")
+                _ = await session_ctx.send_message(reply_channel, f"未知命令或参数不足: {cmd}，输入 /help 查看支持的命令。")
         except Exception as e:
             session_ctx.record("bill.cli.error", {"error": str(e)}, level="ERROR")
-            _ = await session_ctx.send_message(Config.Channel.Feishu, f"命令执行出错: {str(e)}")
+            _ = await session_ctx.send_message(reply_channel, f"命令执行出错: {str(e)}")
 
 # 7. 运行 Agent
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="账单管理智能体")
-    _ = parser.add_argument("--console-log", action="store_true", help="是否在控制台打印实时日志")
+    parser = _build_startup_parser(add_help=True)
     args = parser.parse_args()
 
     if getattr(args, "console_log", False):
@@ -777,6 +891,11 @@ if __name__ == "__main__":
         )
         log_thread.start()
         print(f"--- 已启动实时日志打印 (日志文件: {log_file}) ---")
+
+    if runtime_options.mode == "http":
+        print(
+            f"--- HTTP 调试模式已启动: POST http://{runtime_options.host}:{runtime_options.port}{runtime_options.route} ---"
+        )
 
     try:
         agent.run()

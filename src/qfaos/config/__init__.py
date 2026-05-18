@@ -9,7 +9,7 @@ from .channel import Channel
 from .memory import Memory
 
 class QFAConfig:
-    _channel: channel.Feishu | channel.CLI
+    _channel: channel.Feishu | channel.HTTP | channel.CLI
     _models: list[model.MiniMax | model.Custom]
     _memory: memory.Memory
     _observability: observability.Jsonl
@@ -17,7 +17,7 @@ class QFAConfig:
     
     def __init__(
         self, 
-        channel: channel.Feishu | channel.CLI,
+        channel: channel.Feishu | channel.HTTP | channel.CLI,
         models: list[model.MiniMax | model.Custom],
         memory: memory.Memory,
         observability: observability.Jsonl,
@@ -30,7 +30,7 @@ class QFAConfig:
         self._tools = tools
 
     @property
-    def channel(self) -> channel.Feishu | channel.CLI:
+    def channel(self) -> channel.Feishu | channel.HTTP | channel.CLI:
         return self._channel
     
     @property

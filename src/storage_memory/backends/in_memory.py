@@ -92,9 +92,15 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
         )
         queue = self._hot_memory.get(hot_key, [])
         
-        limit = request.history_block_limit
-        raw_items = queue[-limit:] if limit > 0 else queue
-        history_blocks = tuple(ContextBlock.deserialize(raw_item) for raw_item in raw_items)
+        current_tokens = 0
+        kept_blocks: list[ContextBlock] = []
+        for raw_item in reversed(queue):
+            block = ContextBlock.deserialize(raw_item)
+            if current_tokens + block.token_count > request.max_loaded_tokens:
+                break
+            current_tokens += block.token_count
+            kept_blocks.insert(0, block)
+        history_blocks = tuple(kept_blocks)
 
         sys_key = build_sys_key(
             logic_id=request.logic_id, session_id=request.session_id

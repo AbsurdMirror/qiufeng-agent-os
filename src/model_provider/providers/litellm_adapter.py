@@ -1,19 +1,16 @@
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from importlib.util import find_spec
-import json
 from typing import cast
 from pydantic import BaseModel
 
 from src.model_provider.litellm_lib import litellm
-from src.domain.errors import ModelResponseRepairableError, ModelTokenOverflowError
+from src.domain.errors import ModelResponseRepairableError
 from src.domain.models import (
-    ModelMessage,
+    ConversationMessage,
     ModelRequest,
     ModelResponse,
     ModelUsage,
-    ParsedToolCall
 )
 from src.domain.capabilities import CapabilityDescription
 from src.model_provider.validators.output_parser import (
@@ -21,7 +18,11 @@ from src.model_provider.validators.output_parser import (
     ToolCallValidationError,
     ModelOutputParser,
 )
-from src.model_provider.input_normalizer import build_context_budget
+from src.model_provider.input_normalizer import (
+    build_assistant_message,
+    compact_request_messages,
+    to_provider_message,
+)
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.types import Serializable
 
@@ -109,13 +110,13 @@ class LiteLLMAdapter:
         if isinstance(response_raw, litellm.ModelResponse):
             if not response_raw.choices:
                 response = ModelResponse(
-                    success=False,
                     model_name=fallback_model_name,
-                    content="",
+                    success=False,
                     finish_reason="error",
                     provider_id=provider_id,
-                    repair_reason="model_response_choices_empty",
-                    raw={"response_raw": str(response_raw)},
+                    error_code="model_response_choices_empty",
+                    error_message="model_response_choices_empty",
+                    raw_response={"response_raw": str(response_raw)},
                 )
                 repair_error = SchemaValidationError(
                     reason_code="model_response_choices_empty",
@@ -148,7 +149,7 @@ class LiteLLMAdapter:
             schema_error: SchemaValidationError | None = None
 
             # 3. 解析 Tool Calls
-            tool_calls: tuple[ParsedToolCall, ...] = ()
+            tool_calls = ()
             tool_call_candidates = message_obj.tool_calls
             if tool_call_candidates:
                 try:
@@ -160,24 +161,24 @@ class LiteLLMAdapter:
                     tool_calls = tuple(parsed_tool_calls)
                 except ToolCallValidationError as exc:
                     response = ModelResponse(
-                        success=False,
                         model_name=model_name,
-                        content=content,
+                        success=False,
                         finish_reason="tool_call_error",
                         provider_id=provider_id,
                         usage=usage,
-                        repair_reason=exc.error_text,
-                        raw={
+                        error_code="tool_calls_parse_failed",
+                        error_message=exc.error_text,
+                        raw_response={
                             "response_raw": str(response_raw),
                             "reason": "tool_calls_parse_failed",
                             "tool_error": exc.to_dict(),
                         },
                     )
                     return self._return_build_result(response, exc, capture_repair_error)
-            assistant_message = ModelMessage(
-                role="assistant",
+            assistant_message = build_assistant_message(
+                model_name=model_name,
                 content=content,
-                tool_calls=tuple(item.invocation for item in tool_calls),
+                tool_calls=tool_calls,
             )
 
             if output_model is not None:
@@ -203,46 +204,43 @@ class LiteLLMAdapter:
             
             if tool_calls:
                 response = ModelResponse(
-                    success=True,
                     model_name=model_name,
-                    content=content,
+                    success=True,
+                    assistant_message=assistant_message,
                     finish_reason=resolved_finish_reason if resolved_finish_reason != "stop" else "tool_calls",
                     provider_id=provider_id,
                     usage=usage,
-                    parsed=parsed,
-                    tool_calls=tool_calls,
-                    message=assistant_message,
-                    repair_reason=schema_error.error_text if schema_error is not None else None,
-                    raw={"response_raw": str(response_raw)},
+                    parsed_output=parsed,
+                    error_code="assistant_schema_warning" if schema_error is not None else None,
+                    error_message=schema_error.error_text if schema_error is not None else None,
+                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, schema_error, capture_repair_error)
 
             if parsed is not None:
                 response = ModelResponse(
-                    success=True,
                     model_name=model_name,
-                    content=content,
+                    success=True,
+                    assistant_message=assistant_message,
                     finish_reason=resolved_finish_reason,
                     provider_id=provider_id,
                     usage=usage,
-                    parsed=parsed,
-                    tool_calls=tool_calls,
-                    message=assistant_message,
-                    raw={"response_raw": str(response_raw)},
+                    parsed_output=parsed,
+                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, None, capture_repair_error)
 
             if output_model is not None:
                 response = ModelResponse(
-                    success=False,
                     model_name=model_name,
-                    content=content,
+                    success=False,
+                    assistant_message=assistant_message,
                     finish_reason="error",
                     provider_id=provider_id,
                     usage=usage,
-                    message=assistant_message,
-                    repair_reason=schema_error.error_text if schema_error is not None else "schema_validation_failed",
-                    raw={"response_raw": str(response_raw)},
+                    error_code="schema_validation_failed",
+                    error_message=schema_error.error_text if schema_error is not None else "schema_validation_failed",
+                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, schema_error, capture_repair_error)
 
@@ -254,50 +252,35 @@ class LiteLLMAdapter:
                     schema_name=None,
                 )
                 response = ModelResponse(
-                    success=False,
                     model_name=model_name,
-                    content=content or "",
+                    success=False,
+                    assistant_message=assistant_message,
                     finish_reason="error",
                     provider_id=provider_id,
                     usage=usage,
-                    message=assistant_message,
-                    repair_reason=repair_error.error_text,
-                    raw={"response_raw": str(response_raw)},
+                    error_code="model_message_content_empty",
+                    error_message=repair_error.error_text,
+                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, repair_error, capture_repair_error)
 
             response = ModelResponse(
-                success=True,
                 model_name=model_name,
-                content=content,
+                success=True,
+                assistant_message=assistant_message,
                 finish_reason=resolved_finish_reason,
                 provider_id=provider_id,
                 usage=usage,
-                parsed=parsed,
-                tool_calls=tool_calls,
-                message=assistant_message,
-                raw={"response_raw": str(response_raw)},
+                parsed_output=parsed,
+                raw_response={"response_raw": str(response_raw)},
             )
             return self._return_build_result(response, None, capture_repair_error)
 
         raise NotImplementedError(f"Unsupported response type: {type(response_raw)}")
 
-    def to_litellm_message(self, message: ModelMessage) -> dict[str, object]:
-        payload: dict[str, object] = {"role": message.role}
-        if message.content is not None:
-            payload["content"] = message.content
-        elif message.tool_call_out is not None:
-            payload["content"] = json.dumps(message.tool_call_out, ensure_ascii=False)
-        else:
-            payload["content"] = ""
-        if message.tool_calls:
-            payload["tool_calls"] = [call.serialize() for call in message.tool_calls]
-        if message.tool_call_id is not None:
-            payload["tool_call_id"] = message.tool_call_id
-        if message.tool_name is not None:
-            payload["name"] = message.tool_name
-        print("to_litellm_message payload is: ", payload)
-        return payload
+    def to_litellm_message(self, message: ConversationMessage) -> dict[str, object]:
+        """将内部消息对象转换为 LiteLLM 兼容字典。"""
+        return to_provider_message(message)
 
     def to_litellm_tool(self, tool: CapabilityDescription) -> dict[str, object]:
         capability_id = tool.capability_id
@@ -311,13 +294,6 @@ class LiteLLMAdapter:
                 "parameters": input_schema,
             },
         }
-
-    def _read_token_count(self, source: object, field_names: tuple[str, ...]) -> int | None:
-        for field_name in field_names:
-            value = getattr(source, field_name, None)
-            if isinstance(value, int):
-                return value
-        return None
 
     def _normalize_message_content(self, content: object) -> str | None:
         if content is None:
@@ -340,139 +316,37 @@ class LiteLLMAdapter:
         self,
         response: ModelResponse,
     ) -> ModelResponseRepairableError | None:
-        if response.success or response.repair_reason is None:
+        if response.success or response.error_message is None:
             return None
         if response.finish_reason == "tool_call_error":
             return ToolCallValidationError(
-                response.repair_reason,
-                reason_code=response.repair_reason,
-                raw_arguments=response.content,
+                response.error_message,
+                reason_code=response.error_code or "tool_call_error",
+                raw_arguments=response.assistant_message.content if response.assistant_message is not None else None,
             )
         return SchemaValidationError(
-            reason_code=response.repair_reason,
-            invalid_output=response.content or "",
-            error_text=response.repair_reason,
+            reason_code=response.error_code or "schema_validation_failed",
+            invalid_output=(
+                response.assistant_message.content or ""
+                if response.assistant_message is not None
+                else ""
+            ),
+            error_text=response.error_message,
             schema_name=None,
         )
 
-    def trim_messages(
-        self,
-        messages: Sequence[ModelMessage],
-        *,
-        model: str,
-        trim_ratio: float = 0.75,
-        max_context_tokens: int | None = None,
-        reserved_output_tokens: int | None = None,
-        trace_id: str,
-    ) -> list[dict[str, object]]:
-        """
-        实现逻辑块级裁剪与 System 归一化：
-        1. 提取并合并所有 system 消息，强制放在首位。
-        2. 计算 Token 预算。
-        3. 逆序提取对话历史（支持 tool 组原子性），直到填满预算并转换为 LiteLLM 格式。
-        """
-        if not messages:
-            return []
-
-        # 1. 预算计算
-        budget_obj = build_context_budget(
-            model,
-            max_context_tokens=max_context_tokens,
-            reserved_output_tokens=reserved_output_tokens or 4096,
-            trim_ratio=trim_ratio
-        )
-        budget = budget_obj.max_input_tokens
-
-        # 2. System 归一化 (Normalization)
-        system_contents: list[str] = []
-        other_messages: list[ModelMessage] = []
-        for msg in messages:
-            if msg.role == "system":
-                if msg.content:
-                    system_contents.append(msg.content)
-            else:
-                other_messages.append(msg)
-
-        normalized_system_dict = None
-        system_tokens = 0
-        if system_contents:
-            normalized_system_dict = {
-                "role": "system",
-                "content": "\n\n".join(system_contents)
-            }
-            system_tokens = litellm.token_counter(  # pyright: ignore[reportUnknownMemberType]
-                model=model, 
-                messages=[normalized_system_dict]
-            )
-
-        if system_tokens > budget:
-            raise ModelTokenOverflowError(
-                f"System messages tokens ({system_tokens}) exceed budget ({budget})",
-                budget=budget,
-                actual=system_tokens,
-            )
-
-        # 3. 逆序提取历史块 (Backward Pass)
-        current_tokens = system_tokens
-        kept_others_dicts: list[dict[str, object]] = []
-        i = len(other_messages) - 1
-        
-        while i >= 0:
-            msg = other_messages[i]
-            group_msgs: list[ModelMessage] = []
-            step = 1
-            
-            # 处理 Tool 消息原子性
-            if msg.role == "tool":
-                group_msgs = [msg]
-                # 向上找 assistant
-                found_assistant = False
-                for j in range(i - 1, -1, -1):
-                    role = other_messages[j].role
-                    group_msgs.insert(0, other_messages[j])
-                    step += 1
-                    if role == "assistant":
-                        found_assistant = True
-                        break
-                    if role != "tool":
-                        # 结构错误，强制跳出
-                        break
-                
-                if not found_assistant:
-                    # 孤立的 tool 消息，抛弃这一组
-                    i -= step
-                    continue
-            else:
-                group_msgs = [msg]
-                step = 1
-            
-            # 转换为 LiteLLM 格式字典
-            group_dicts = [self.to_litellm_message(m) for m in group_msgs]
-            group_tokens = litellm.token_counter(model=model, messages=group_dicts) # pyright: ignore[reportUnknownMemberType]
-            
-            if current_tokens + group_tokens <= budget:
-                # 保留这组消息字典（逆序收集，最后反转）
-                for g_dict in reversed(group_dicts):
-                    kept_others_dicts.insert(0, g_dict)
-                current_tokens += group_tokens
-                i -= step
-            else:
-                break
-
-        # 4. 组装结果
-        res_messages: list[dict[str, object]] = []
-        if normalized_system_dict:
-            res_messages.append(cast(dict[str, object], normalized_system_dict))
-        res_messages.extend(kept_others_dicts)
-
+    def build_provider_messages(self, request: ModelRequest) -> list[dict[str, object]]:
+        """将新的 block 级请求压缩并展开为 provider 消息列表。"""
+        compacted_messages = compact_request_messages(request)
+        messages = [self.to_litellm_message(message) for message in compacted_messages]
         self._observability.record(
-            trace_id,
+            request.trace_id,
             {
-                "event": "model.completion.trim_messages",
-                "budget": budget,
-                "final_tokens": current_tokens,
-                "message_count": len(res_messages),
+                "event": "model.completion.build_provider_messages",
+                "message_count": len(messages),
+                "system_part_count": len(request.system_parts),
+                "context_block_count": len(request.context_blocks),
             },
             "DEBUG",
         )
-        return res_messages
+        return messages

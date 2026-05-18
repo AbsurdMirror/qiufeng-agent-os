@@ -5,7 +5,7 @@ from src.domain.capabilities import CapabilityDescription, CapabilityRequest, Ca
 from src.domain.context import ContextBlock, SystemPromptPart, SystemPromptPartSource
 from src.domain.events import UniversalEvent
 from src.domain.errors import format_user_facing_error
-from src.domain.models import ModelMessage, ModelResponse, ParsedToolCall
+from src.domain.models import ModelRequest, ModelResponse, ToolCallRequest, ToolResultMessage
 from src.domain.orchestration import (
     ModelExecutionOutput,
     ToolExecutionResult,
@@ -17,6 +17,10 @@ from src.observability_hub.exports import ObservabilityHubExports
 from src.orchestration_engine.context.runtime_context import RuntimeContext
 from src.orchestration_engine.context.state_context_manager import StateContextManager
 from src.model_provider.routing.router import ModelRouter
+from src.model_provider.input_normalizer import (
+    build_tool_result_message,
+    build_user_message,
+)
 from src.storage_memory.exports import StorageMemoryExports
 import src.qfaos.config as Config
 
@@ -117,46 +121,17 @@ class SessionExecutionContext:
         auto_call: bool = False,
         max_iterations: int = 100,
     ) -> ModelExecutionOutput:
-        from src.model_provider.input_normalizer import (
-            flatten_context_messages,
-            merge_system_prompt_parts,
-            trim_context_blocks,
-        )
-        from src.domain.models import ModelRequest
-
         iterations = 0
         current_prompt = prompt
-        
-        # 确保 output 变量在循环外被初始化
         last_output: ModelExecutionOutput | None = None
 
         while iterations < max_iterations:
-            budget = self.model_router.get_context_budget(model_name)
-            system_message = merge_system_prompt_parts(self.runtime_context.memory.system_parts)
-            current_user_message = ModelMessage(role="user", content=current_prompt) if current_prompt else None
-            # 记录到上下文
-            if current_user_message:
-                await self.append_context_block(ContextBlock.user_block(
+            if current_prompt:
+                current_user_message = build_user_message(model_name, current_prompt)
+                await self.append_context_block(ContextBlock.message_block(
                     block_id=f"auto_{self.runtime_context.trace_id}_{iterations}",
                     message=current_user_message,
-                    token_count=0,
                 ))
-
-            # 合并当前历史和新产生的块
-            all_history = self.runtime_context.memory.history_blocks + self.runtime_context.memory.new_blocks
-            
-            trimmed_blocks = trim_context_blocks(
-                model_name=model_name,
-                blocks=tuple(all_history),
-                budget=budget,
-                system_message=system_message,
-                current_user_message=current_user_message,
-            )
-            messages = flatten_context_messages(
-                system_message=system_message,
-                blocks=trimmed_blocks,
-                current_user_message=current_user_message,
-            )
 
             # 准备工具集
             selected_tools: list[CapabilityDescription] = []
@@ -174,50 +149,45 @@ class SessionExecutionContext:
             # 调用模型
             model_request = ModelRequest(
                 trace_id=self.runtime_context.trace_id,
-                messages=messages,
                 model_name=model_name,
+                system_parts=tuple(self.runtime_context.memory.system_parts),
+                context_blocks=tuple(
+                    self.runtime_context.memory.history_blocks + self.runtime_context.memory.new_blocks
+                ),
                 tools=tuple(selected_tools),
             )
             
             response = self.model_router.completion(model_request)
             last_output = self._to_model_output(response)
 
-            # 记录到上下文
-            assert last_output.model_response.message is not None, "Model response message is None"
-            await self.append_context_block(ContextBlock.assistant_block(
-                block_id=f"auto_{self.runtime_context.trace_id}_{iterations}",
-                message=last_output.model_response.message,
-                token_count=0 
-            ))
+            assistant_message = last_output.assistant_message
+            assert assistant_message is not None, "Model response assistant_message is None"
 
             if not auto_call or not last_output.is_pytool_call:
+                await self.append_context_block(
+                    ContextBlock.message_block(
+                        block_id=f"assistant_{self.runtime_context.trace_id}_{iterations}",
+                        message=assistant_message,
+                    )
+                )
                 return last_output
 
-            # 自动调用工具逻辑
-            # 首先记录 assistant 的 tool_calls 消息
-            assistant_msg = ModelMessage(
-                role="assistant",
-                content=last_output.model_response.content,
-                tool_calls=tuple(tc.invocation for tc in last_output.tool_calls) 
-            )
-            await self.append_context_block(ContextBlock.assistant_block(
-                block_id=f"auto_{self.runtime_context.trace_id}_{iterations}",
-                message=assistant_msg,
-                token_count=0 
-            ))
-
-            # 执行工具调用
+            tool_result_messages: list[ToolResultMessage] = []
             for tool_call in last_output.tool_calls:
-                tool_result = await self.call_pytool(tool_call)
-                # 记录工具执行结果消息
-                await self.append_context_block(ContextBlock(
-                    block_id=f"tool_{tool_call.call_id}",
-                    kind="tool_interaction",
-                    messages=(tool_result.tool_message,),
-                    token_count=0
-                ))
+                tool_result = await self.call_pytool(
+                    model_name=model_name,
+                    tool_call=tool_call,
+                )
+                tool_result_messages.append(tool_result.tool_message)
 
-            # 清空当前 prompt，后续轮次通过历史消息继续
+            await self.append_context_block(
+                ContextBlock.tool_call_block(
+                    block_id=f"tool_call_{self.runtime_context.trace_id}_{iterations}",
+                    request_message=assistant_message,
+                    tool_result_messages=tuple(tool_result_messages),
+                )
+            )
+
             current_prompt = ""
             iterations += 1
 
@@ -227,11 +197,11 @@ class SessionExecutionContext:
 
     async def call_pytool(
         self,
-        tool_call: ParsedToolCall,
+        model_name: str,
+        tool_call: ToolCallRequest,
         ticket_id: str | None = None,
     ) -> ToolExecutionResult:
-        tool_metadata = dict(tool_call.metadata)
-        tool_metadata["trace_id"] = self.runtime_context.trace_id
+        tool_metadata: dict[str, object] = {"trace_id": self.runtime_context.trace_id}
         
         # 使用 SkillHub 的 PrimitiveManager 管理票据上下文
         token = self.skill_hub.primitive_manager.set_approved_ticket_id(ticket_id)
@@ -239,30 +209,34 @@ class SessionExecutionContext:
             try:
                 result = await self.skill_hub.capability_hub.invoke(
                     CapabilityRequest(
-                        capability_id=tool_call.capability_id,
-                        payload=tool_call.payload,
+                        capability_id=tool_call.tool_name,
+                        payload=dict(tool_call.arguments),
                         metadata=tool_metadata,
                         ticket_id=ticket_id,
                     )
                 )
             except Exception as exc:  # noqa: BLE001
                 raise ValueError(
-                    format_user_facing_error(exc, summary=f"调用工具 {tool_call.capability_id} 失败")
+                    format_user_facing_error(exc, summary=f"调用工具 {tool_call.tool_name} 失败")
                 ) from exc
         finally:
             self.skill_hub.primitive_manager.reset_approved_ticket_id(token)
         
-        capability = self.skill_hub.capability_hub.get_capability(tool_call.capability_id)
+        capability = self.skill_hub.capability_hub.get_capability(tool_call.tool_name)
         if capability is None:
-            raise ValueError(f"找不到工具能力描述: {tool_call.capability_id}")
-        return self._to_tool_result(tool_call=tool_call, capability=capability, result=result)
+            raise ValueError(f"找不到工具能力描述: {tool_call.tool_name}")
+        return self._to_tool_result(
+            model_name=model_name,
+            tool_call=tool_call,
+            capability=capability,
+            result=result,
+        )
 
-    async def send_message(self, channel: Config.Channel, text: str) -> bool:
-        if channel != Config.Channel.Feishu:
-            raise ValueError(f"当前仅支持飞书消息发送，收到: {channel}")
-        return await self.channel_gateway.feishu_sender.send_text_reply(
+    async def send_message(self, _channel: Config.Channel, text: str) -> bool:
+        return self.channel_gateway.send_reply(
             ReplyText(content=text),
             self.event,
+            self.runtime_context.trace_id,
         )
 
     async def send_feishu_card_message(
@@ -270,19 +244,21 @@ class SessionExecutionContext:
         template_id: str,
         template_variable: Mapping[str, Serializable],
     ) -> bool:
-        return await self.channel_gateway.feishu_sender.send_feishu_card_reply(
+        return self.channel_gateway.send_reply(
             FeishuReplyCard(
                 template_id=template_id,
                 template_variable=template_variable,
             ),
             self.event,
+            self.runtime_context.trace_id,
         )
 
     async def download_image(self, file_id: str) -> str:
         """从渠道下载图片到本地。"""
-        return await self.channel_gateway.feishu_sender.download_image(
-            message_id=self.event.message_id,
-            file_key=file_id,
+        return await self.channel_gateway.download_image(
+            file_id=file_id,
+            event=self.event,
+            trace_id=self.runtime_context.trace_id,
         )
 
     def record(self, event_name: str, payload: Serializable, level: str = "INFO") -> None:
@@ -311,12 +287,13 @@ class SessionExecutionContext:
             capability_id="model.completion",
             success=response.success,
             output=output_dict,
-            error_message=response.content if not response.success else None
+            error_message=response.error_message if not response.success else None
         )
 
     def _to_tool_result(
         self,
-        tool_call: ParsedToolCall,
+        model_name: str,
+        tool_call: ToolCallRequest,
         capability: CapabilityDescription,
         result: CapabilityResult,
     ) -> ToolExecutionResult:
@@ -324,29 +301,44 @@ class SessionExecutionContext:
         ticket = None
         is_ask_ticket = False
         final_output: Serializable
+        error_code: str | None = None
+        error_message: str | None = None
 
         if not result.success:
             if result.error_code == "requires_user_approval":
                 ticket = result.metadata.get("ticket_id")
                 is_ask_ticket = True
+            error_code = result.error_code or "tool_execution_failed"
+            error_message = result.error_message or "工具执行失败"
             final_output = {
-                "error_code": result.error_code or "tool_execution_failed",
-                "error_message": result.error_message or "工具执行失败",
+                "error_code": error_code,
+                "error_message": error_message,
             }
         else:
             assert capability.output_model is not None
             _ = SchemaTranslator.validate_payload(capability.output_model, result.output)
             final_output = result.output
 
+        tool_message = build_tool_result_message(
+            model_name,
+            call_id=tool_call.call_id,
+            tool_name=tool_call.tool_name,
+            output=final_output,
+            is_error=not result.success,
+            error_code=error_code,
+            error_message=error_message,
+            requires_user_approval=is_ask_ticket,
+            ticket_id=str(ticket) if ticket else None,
+        )
         return ToolExecutionResult(
             is_ask_ticket=is_ask_ticket,
             ticket=str(ticket) if ticket else None,
-            tool_name=tool_call.capability_id,
+            tool_name=tool_call.tool_name,
             tool_desc=tool_desc,
-            tool_args=tool_call.payload,
+            tool_args=tool_call.arguments,
             output=final_output,
             tool_call=tool_call,
-            tool_message=ModelMessage.tool_out_message(tool_call, final_output),
+            tool_message=tool_message,
         )
 
 
@@ -377,10 +369,17 @@ class ExecutionContext:
         self.channel_gateway = channel_gateway
         self.observability = observability
 
-    def get_session_ctx(self, session_id: str) -> SessionExecutionContext:
-        runtime_ctx = self.state_manager.get_context(session_id)
+    def get_session_ctx(self, logic_id: str, session_id: str) -> SessionExecutionContext:
+        """
+        获取指定逻辑会话的执行上下文门面。
+
+        Args:
+            logic_id: 业务逻辑 ID。
+            session_id: 会话分区键。
+        """
+        runtime_ctx = self.state_manager.get_context(logic_id, session_id)
         if runtime_ctx is None:
-            raise ValueError(f"Session context not found for session_id: {session_id}")
+            raise ValueError(f"Session context not found for logic_id={logic_id}, session_id={session_id}")
             
         return SessionExecutionContext(
             runtime_context=runtime_ctx,

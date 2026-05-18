@@ -9,6 +9,13 @@ class Backend(str, Enum):
     Jsonl = "jsonl"
 
 class Memory(BaseModel):
+    """记忆模块配置。
+
+    说明：
+    - `load_context_token_count` 控制 RuntimeContext 初始化时最多加载多少历史 token。
+    - 该值不是单次模型窗口，而是“运行时上下文工作集上限”。
+    """
+
     backend: Annotated[
         Backend,
         Field(description="记忆后端：in_memory, redis 或 jsonl"),
@@ -27,3 +34,11 @@ class Memory(BaseModel):
             description="JSONL 存储目录；当 backend 为 jsonl 或自动降级到 jsonl 时使用",
         ),
     ] = ".storage"
+    load_context_token_count: Annotated[
+        int,
+        Field(
+            default=1_000_000,
+            ge=1,
+            description="初始化 RuntimeContext 时允许加载的最大历史 token 数，默认 1000000",
+        ),
+    ] = 1_000_000

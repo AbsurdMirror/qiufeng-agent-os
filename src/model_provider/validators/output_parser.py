@@ -5,11 +5,11 @@ from typing import override, cast
 
 from pydantic import BaseModel, ValidationError
 
-from src.domain.capabilities import CapabilityDescription, CapabilityRequest
+from src.domain.capabilities import CapabilityDescription
 from src.domain.types import Serializable
 from src.domain.translators.schema_translator import SchemaTranslator
 from src.domain.errors import ModelResponseRepairableError
-from src.domain.models import ToolCallFunction, ToolInvocation, ParsedToolCall
+from src.domain.models import ToolCallRequest
 
 from litellm import ChatCompletionMessageToolCall
 from src.observability_hub.exports import ObservabilityHubExports
@@ -128,19 +128,19 @@ class ModelOutputParser:
         tools: tuple[CapabilityDescription, ...],
         *,
         trace_id: str,
-    ) -> tuple[ParsedToolCall, ...]:
+    ) -> tuple[ToolCallRequest, ...]:
         """
-        将 LiteLLM 的工具调用对象列表转换为可执行的 CapabilityRequest 列表。
+        将 LiteLLM 的工具调用对象列表转换为内部工具调用请求列表。
         """
         if not tool_calls:
             return ()
 
         allowed = {tool.capability_id: tool for tool in tools}
-        parsed_requests: list[ParsedToolCall] = []
+        parsed_requests: list[ToolCallRequest] = []
         for index, item in enumerate(tool_calls):
             try:
-                invocation = self._parse_tool_invocation(item, tool_index=index)
-                capability_id = invocation.function.name
+                tool_call = self._parse_tool_invocation(item, tool_index=index)
+                capability_id = tool_call.tool_name
                 capability = allowed.get(capability_id)
                 if capability is None:
                     raise ToolCallValidationError(
@@ -148,11 +148,11 @@ class ModelOutputParser:
                         reason_code="tool_not_allowed",
                         tool_name=capability_id,
                         tool_index=index,
-                        raw_arguments=json.dumps(invocation.function.arguments),
+                        raw_arguments=json.dumps(tool_call.arguments),
                     )
 
                 # payload 即为解析后的 arguments 字典
-                payload = dict(invocation.function.arguments)
+                payload = dict(tool_call.arguments)
                 
                 # 使用 capability.input_model 进行强类型校验
                 try:
@@ -166,21 +166,7 @@ class ModelOutputParser:
                         tool_index=index,
                         raw_arguments=json.dumps(payload),
                     ) from exc
-
-                metadata: dict[str, object] = {}
-                if invocation.id:
-                    metadata["call_id"] = invocation.id
-
-                parsed_requests.append(
-                    ParsedToolCall(
-                        invocation=invocation,
-                        request=CapabilityRequest(
-                            capability_id=capability_id,
-                            payload=payload,
-                            metadata=metadata,
-                        ),
-                    )
-                )
+                parsed_requests.append(tool_call)
             except ToolCallValidationError as exc:
                 self._record(
                     trace_id,
@@ -197,7 +183,7 @@ class ModelOutputParser:
         item: ChatCompletionMessageToolCall,
         *,
         tool_index: int,
-    ) -> ToolInvocation:
+    ) -> ToolCallRequest:
         """
         解析并校验单个工具调用对象，将其 arguments 字符串转换为结构化字典。
         """
@@ -246,11 +232,8 @@ class ModelOutputParser:
                 )
             arguments = cast(dict[str, Serializable], parsed)
 
-        return ToolInvocation(
-            id=item.id,
-            function=ToolCallFunction(
-                name=name,
-                arguments=arguments,
-            ),
-            type="function",
+        return ToolCallRequest(
+            call_id=item.id,
+            tool_name=name,
+            arguments=arguments,
         )

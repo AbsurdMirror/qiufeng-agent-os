@@ -17,9 +17,11 @@ from src.model_provider.validators.output_parser import (
 
 from src.model_provider.input_normalizer import (
     build_context_budget,
+    build_user_message,
 )
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.errors import format_user_facing_error
+from src.domain.context import ContextBlock
 
 class ModelRouter:
     """
@@ -63,7 +65,6 @@ class ModelRouter:
         基于物理名称 (Model Name) 的直接调度匹配机制
         """
         # MP-P0-01: 路由匹配
-        assert request.model_name is not None, "Model name is required for explicit name matching"
         client = self._clients.get(request.model_name)
         if not client:
             raise ValueError(f"No suitable model provider found for '{request.model_name}'")
@@ -121,7 +122,7 @@ class ModelRouter:
                 return response
 
             if attempts >= max_retries:
-                exhausted_raw = dict(response.raw)
+                exhausted_raw = dict(response.raw_response)
                 exhausted_raw["reason"] = "model_response_parse_failed"
                 current_message = exhausted_raw.get("message")
                 if isinstance(current_message, str):
@@ -129,16 +130,15 @@ class ModelRouter:
                 exhausted_raw["retry_count"] = attempts
                 return ModelResponse(
                     model_name=response.model_name,
-                    content=response.content,
                     success=False,
+                    assistant_message=response.assistant_message,
                     finish_reason="error",
                     provider_id=response.provider_id,
                     usage=response.usage,
-                    parsed=response.parsed,
-                    tool_calls=response.tool_calls,
-                    message=response.message,
-                    repair_reason=response.repair_reason,
-                    raw=exhausted_raw,
+                    parsed_output=response.parsed_output,
+                    error_code=response.error_code,
+                    error_message=response.error_message,
+                    raw_response=exhausted_raw,
                 )
 
             attempts += 1
@@ -149,13 +149,17 @@ class ModelRouter:
                         summary="模型响应解析失败但是没有repair_error",
                     )
                 ) from repair_error
-            repair_message = repair_error.to_repair_message()
+            repair_prompt = repair_error.to_repair_prompt()
+            repair_message = build_user_message(current_request.model_name, repair_prompt)
+            repair_block = ContextBlock.message_block(
+                block_id=f"repair_{trace_id}_{attempts}",
+                message=repair_message,
+            )
             current_request = ModelRequest(
                 trace_id=trace_id,
-                messages=current_request.messages + (repair_message,),
                 model_name=current_request.model_name,
-                model_tag=current_request.model_tag,
+                system_parts=current_request.system_parts,
+                context_blocks=current_request.context_blocks + (repair_block,),
                 tools=current_request.tools,
                 generation_config=current_request.generation_config,
-                metadata=current_request.metadata,
             )

@@ -136,12 +136,19 @@ class RedisHotMemoryStore(HotMemoryProtocol):
             logic_id=request.logic_id, session_id=request.session_id
         )
         
-        # 加载历史块
-        limit = request.history_block_limit
-        raw_items = self._redis.lrange(hot_key, -limit, -1) if limit > 0 else self._redis.lrange(hot_key, 0, -1)
-        history_blocks = tuple(
-            ContextBlock.deserialize(_loads_serializable(raw)) for raw in raw_items
-        )
+        # 加载历史块。
+        # 这里按“最近 -> 更早”的顺序逆序累加 token，
+        # 达到 max_loaded_tokens 后立即停止，保证 RuntimeContext 初始工作集受控。
+        raw_items = self._redis.lrange(hot_key, 0, -1)
+        current_tokens = 0
+        kept_blocks: list[ContextBlock] = []
+        for raw in reversed(raw_items):
+            block = ContextBlock.deserialize(_loads_serializable(raw))
+            if current_tokens + block.token_count > request.max_loaded_tokens:
+                break
+            current_tokens += block.token_count
+            kept_blocks.insert(0, block)
+        history_blocks = tuple(kept_blocks)
 
         # 加载系统片段
         sys_key = build_sys_key(logic_id=request.logic_id, session_id=request.session_id)

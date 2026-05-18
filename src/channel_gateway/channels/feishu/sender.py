@@ -93,20 +93,32 @@ class FeishuAsyncSender:
             self._observability.record("system", f"Failed to fetch Feishu tenant token: {e}", "ERROR")
             raise
 
-    async def send_text_reply(self, reply: ReplyText, target_event: UniversalEvent) -> bool:
+    async def send_text_reply(self, reply: ReplyText, target_event: UniversalEvent, trace_id: str) -> bool:
         """
         向飞书投递纯文本回复消息（异步）。
         """
         # 1. 构造路由 ID 和类型
-        # 对应 [REV-GW0809-CON-002+BUG-001]
-        # 根据事件来源动态决定发给群聊还是单聊。如果不做动态切换，群聊里艾特机器人的消息
-        # 机器人会以"私聊"形式回复那个人，导致群里其他人看不到。
-        if target_event.group_id:
-            receive_id = target_event.group_id
+        # 从 raw_event 中提取所需字段，因为 UniversalEvent 已移除这些平台特定字段
+        payload = cast(dict[str, object], target_event.raw_event.get("payload", {}))
+        event_dict = cast(dict[str, object], payload.get("event", {}))
+        message_dict = cast(dict[str, object], event_dict.get("message", {}))
+        sender_dict = cast(dict[str, object], event_dict.get("sender", {}))
+        sender_id_dict = cast(dict[str, object], sender_dict.get("sender_id", {}))
+
+        conversation_id = cast(str | None, message_dict.get("chat_id"))
+        platform_user_id = cast(str | None, sender_id_dict.get("user_id"))
+        platform_message_id = cast(str | None, message_dict.get("message_id"))
+
+        if conversation_id:
+            receive_id = conversation_id
             receive_id_type = "chat_id"  # 飞书 API 规定的群聊身份标识
         else:
-            receive_id = target_event.user_id
+            receive_id = platform_user_id
             receive_id_type = "open_id"  # 飞书 API 规定的个人身份标识
+
+        if not receive_id:
+            self._observability.record(trace_id, "Feishu Sender Error: Missing receive_id (conversation_id or platform_user_id)", "ERROR")
+            return False
 
         # 2. 构造消息载荷
         # 飞书文本消息有长度限制（单次最多约 4000 字符）。
@@ -124,7 +136,7 @@ class FeishuAsyncSender:
         for i, chunk in enumerate(chunks):
             # 只有第一个 chunk 保留 reply_to 关系，后续的 chunk 直接发
             # 保证群聊回复时，只有第一段会显示"回复某某的某条消息"，后续段落作为普通新消息追加
-            current_reply_to = target_event.message_id if i == 0 else None
+            current_reply_to = platform_message_id if i == 0 else None
             
             content_str = json.dumps({"text": chunk}, ensure_ascii=False)
             
@@ -138,7 +150,7 @@ class FeishuAsyncSender:
     
             if self.mock_mode:
                 self._observability.record(
-                        target_event.event_id,
+                        trace_id,
                         f"[MOCK FEISHU SEND] type={receive_id_type} Chunk {i+1}/{len(chunks)} Payload: {payload}",
                         "INFO"
                     )
@@ -160,7 +172,7 @@ class FeishuAsyncSender:
                 
                 if strict_get(data, "code", int) != 0:
                     self._observability.record(
-                        target_event.event_id,
+                        trace_id,
                         f"Feishu Send Message API returned error on chunk {i+1}: {data}",
                         "ERROR"
                     )
@@ -169,14 +181,14 @@ class FeishuAsyncSender:
                 
             except httpx.RequestError as e:
                 self._observability.record(
-                        target_event.event_id,
+                        trace_id,
                         f"Network error while sending message chunk {i+1} to Feishu: {e}",
                         "ERROR"
                     )
                 return False
             except Exception as e:
                 self._observability.record(
-                    target_event.event_id,
+                    trace_id,
                     f"Failed to send message chunk {i+1} to Feishu: {e}",
                     "ERROR"
                 )
@@ -184,17 +196,32 @@ class FeishuAsyncSender:
                 
         return True
 
-    async def send_feishu_card_reply(self, reply: FeishuReplyCard, target_event: UniversalEvent) -> bool:
+    async def send_feishu_card_reply(
+        self,
+        reply: FeishuReplyCard,
+        target_event: UniversalEvent,
+        trace_id: str,
+    ) -> bool:
         """
         向飞书投递消息卡片（异步）。
         对应规格 GW-P0-09 以及飞书卡片模板发送流程。
         """
         # 1. 构造路由 ID 和类型
-        if target_event.group_id:
-            receive_id = target_event.group_id
+        payload_data = cast(dict[str, object], target_event.raw_event.get("payload", {}))
+        event_dict = cast(dict[str, object], payload_data.get("event", {}))
+        message_dict = cast(dict[str, object], event_dict.get("message", {}))
+        sender_dict = cast(dict[str, object], event_dict.get("sender", {}))
+        sender_id_dict = cast(dict[str, object], sender_dict.get("sender_id", {}))
+
+        conversation_id = cast(str | None, message_dict.get("chat_id"))
+        platform_user_id = cast(str | None, sender_id_dict.get("user_id"))
+        platform_message_id = cast(str | None, message_dict.get("message_id"))
+
+        if conversation_id:
+            receive_id = conversation_id
             receive_id_type = "chat_id"
         else:
-            receive_id = target_event.user_id
+            receive_id = platform_user_id
             receive_id_type = "open_id"
 
         # 2. 构造卡片载荷
@@ -213,12 +240,12 @@ class FeishuAsyncSender:
         }
         
         # 支持回复特定消息
-        if target_event.message_id:
-            payload["reply_to"] = target_event.message_id
+        if platform_message_id:
+            payload["reply_to"] = platform_message_id
 
         if self.mock_mode:
             self._observability.record(
-                target_event.event_id,
+                trace_id,
                 f"[MOCK FEISHU CARD SEND] type={receive_id_type} Template={reply.template_id} Payload: {payload}",
                 "INFO"
             )
@@ -240,7 +267,7 @@ class FeishuAsyncSender:
             
             if data.get("code") != 0:
                 self._observability.record(
-                    target_event.event_id,
+                    trace_id,
                     f"Feishu Send Card API returned error: {data}",
                     "ERROR"
                 )
@@ -250,33 +277,35 @@ class FeishuAsyncSender:
             
         except httpx.RequestError as e:
             self._observability.record(
-                target_event.event_id,
+                trace_id,
                 f"Network error while sending card to Feishu: {e}",
                 "ERROR"
             )
             return False
         except Exception as e:
             self._observability.record(
-                target_event.event_id,
+                trace_id,
                 f"Failed to send card to Feishu: {e}",
                 "ERROR"
             )
             return False
 
-    async def download_image(self, message_id: str, file_key: str) -> str:
+    async def download_image(self, trace_id: str, platform_message_id: str, file_key: str, resource_type: str = "image") -> str:
         """
-        从飞书下载图片并保存到本地临时目录。
+        从飞书下载图片或文件资源并保存到本地临时目录。
         返回本地文件绝对路径。
         """
-        temp_dir = Path("data/temp_images")
+        temp_dir = Path("data/temp_resources")
         temp_dir.mkdir(parents=True, exist_ok=True)
         
-        file_path = temp_dir / f"{file_key}.jpg"
+        # 根据资源类型决定后缀名
+        suffix = ".jpg" if resource_type == "image" else ""
+        file_path = temp_dir / f"{file_key}{suffix}"
         
         if self.mock_mode:
             self._observability.record(
-                message_id,
-                f"[MOCK FEISHU DOWNLOAD] message_id={message_id}, file_key={file_key} -> {file_path}",
+                trace_id,
+                f"[MOCK FEISHU DOWNLOAD] platform_message_id={platform_message_id}, file_key={file_key}, type={resource_type} -> {file_path}",
                 "INFO"
             )
             # 创建一个虚假的空文件用于测试
@@ -290,7 +319,7 @@ class FeishuAsyncSender:
             }
             # 飞书获取消息资源接口 (获取消息中的资源文件)
             # 文档: https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message-resource/get
-            url = f"https://open.feishu.cn/open-apis/im/v1/messages/{message_id}/resources/{file_key}?type=image"
+            url = f"https://open.feishu.cn/open-apis/im/v1/messages/{platform_message_id}/resources/{file_key}?type={resource_type}"
             
             async with self._client.stream("GET", url, headers=headers) as response:
                 _ = response.raise_for_status()
@@ -299,16 +328,16 @@ class FeishuAsyncSender:
                         _ = f.write(chunk)
             
             self._observability.record(
-                message_id,
-                f"Successfully downloaded image {file_key} from message {message_id} to {file_path}",
+                trace_id,
+                f"Successfully downloaded image {file_key} from message {platform_message_id} to {file_path}",
                 "INFO"
             )
             return str(file_path.absolute())
             
         except Exception as e:
             self._observability.record(
-                message_id,
-                f"Failed to download image {file_key} from message {message_id} in Feishu: {e}",
+                trace_id,
+                f"Failed to download image {file_key} from message {platform_message_id} in Feishu: {e}",
                 "ERROR"
             )
             raise RuntimeError(f"图片下载失败: {e}")

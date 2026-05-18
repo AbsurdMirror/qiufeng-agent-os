@@ -83,7 +83,7 @@ class ColdMemoryProtocol(Protocol):
         """归档一个上下文块到长期存储（冷记忆）"""
         raise NotImplementedError
 
-    async def get_facts(self, logic_id: str, user_id: str) -> dict[str, Serializable]:
+    async def get_facts(self, logic_id: str, actor_id: str) -> dict[str, Serializable]:
         raise NotImplementedError
 
     async def delete_history(self, logic_id: str, session_id: str) -> None:
@@ -93,5 +93,5 @@ class ColdMemoryProtocol(Protocol):
 
 class ProfileProtocol(Protocol):
     """画像协议 (用户特征) - 预留"""
-    async def get_profile(self, user_id: str) -> dict[str, Serializable]:
+    async def get_profile(self, actor_id: str) -> dict[str, Serializable]:
         raise NotImplementedError

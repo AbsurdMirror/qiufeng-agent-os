@@ -4,6 +4,7 @@ from typing import Annotated, cast
 from pydantic import validate_call, Field
 
 from src.channel_gateway.bootstrap import initialize as initialize_channel_gateway
+from src.channel_gateway.core.session.context import SessionIdResolver
 from src.observability_hub.bootstrap import initialize as initialize_observability_hub
 from src.orchestration_engine.bootstrap import initialize as initialize_orchestration_engine
 from src.skill_hub.bootstrap import initialize as initialize_skill_hub
@@ -80,18 +81,24 @@ class QFAOS:
             observability=self.observability,
         )
         self.skill_hub: SkillHubExports = initialize_skill_hub(observability=self.observability)
+        if isinstance(_config.channel, Config.channel.CLI):
+            raise QFAInvalidConfigError("CLI channel 尚未实现，请改用 Feishu 或 HTTP。")
+        channel_config = _config.channel
 
-        assert isinstance(_config.channel, Config.channel.Feishu)
         self.channel_gateway: ChannelGatewayExports = initialize_channel_gateway(
             host="127.0.0.1",
             port=8000,
-            feishu_settings=_config.channel,
+            channel_config=channel_config,
             observability=self.observability,
         )
 
         # 在 P0.5 阶段，QFAOS 负责组装编排层所需的运行时上下文与引擎实例
         # 1. 创建状态管理器
-        state_manager = StateContextManager(self.storage_memory, self.model_router)
+        state_manager = StateContextManager(
+            self.storage_memory,
+            self.model_router,
+            default_load_context_token_count=_config.memory.load_context_token_count,
+        )
         
         # 2. 创建执行上下文门面
         execution_ctx = ExecutionContext(
@@ -110,7 +117,7 @@ class QFAOS:
             execution_context=execution_ctx,
             logic_id="default_logic", # 暂定
             model_name=default_model_name,
-            feishu_config=_config.channel,
+            channel_config=channel_config,
         )
 
         self.orchestration_engine: OrchestrationEngineExports = initialize_orchestration_engine(
@@ -233,6 +240,28 @@ class QFAOS:
         """
         self.orchestration_engine.register_handler(func)
         return
+
+    @validate_call(config={"arbitrary_types_allowed": True})
+    def set_session_id_resolver(
+        self,
+        resolver: Annotated[
+            SessionIdResolver,
+            Field(description="用于根据统一事件解析 session_id 的自定义函数"),
+        ],
+    ) -> None:
+        """
+        注册自定义的 session_id 解析策略。
+
+        使用者可通过该接口自由决定“什么范围共享同一套上下文”：
+        1. 按用户共享：返回 `actor_id`
+        2. 按群/房间共享：返回 `conversation_id`
+        3. 全局共享：返回常量
+        4. 按业务拼接：例如 `f\"{logic_id}:{actor_id}:{conversation_id}\"`
+
+        Args:
+            resolver: 自定义的 session_id 解析函数。
+        """
+        self.channel_gateway.register_session_id_resolver(resolver)
 
     @property
     def primitives(self) -> SecurityPrimitiveManager:

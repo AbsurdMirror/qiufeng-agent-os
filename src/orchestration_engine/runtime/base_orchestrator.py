@@ -25,3 +25,10 @@ class BaseOrchestrator(ABC):
         执行单次智能体编排任务。
         """
         raise NotImplementedError
+
+    @abstractmethod
+    async def execute_async(self, event: UniversalEvent) -> None:
+        """
+        异步执行单次智能体编排任务。
+        """
+        raise NotImplementedError

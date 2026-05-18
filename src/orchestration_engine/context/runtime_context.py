@@ -25,6 +25,7 @@ class RuntimeContext:
     trace_id: str
     logic_id: str
     session_id: str
+    load_context_token_count: int
     event: UniversalEvent
     memory: RuntimeMemorySnapshot = field(default_factory=RuntimeMemorySnapshot)
     state: dict[str, Serializable] = field(default_factory=dict)
@@ -46,6 +47,7 @@ class RuntimeContext:
             "trace_id": self.trace_id,
             "logic_id": self.logic_id,
             "session_id": self.session_id,
+            "load_context_token_count": self.load_context_token_count,
             "memory": self.memory,
             "state": dict(self.state),
         }

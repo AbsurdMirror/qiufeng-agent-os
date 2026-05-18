@@ -1,13 +1,8 @@
-
 from src.channel_gateway.exports import ChannelGatewayExports
-from src.channel_gateway.channels.feishu.long_connection import (
-    parse_feishu_long_connection_event,
-    run_feishu_long_connection,
-)
-from src.channel_gateway.channels.feishu.sender import FeishuAsyncSender
-from src.channel_gateway.channels.feishu.webhook import receive_feishu_webhook
+from src.channel_gateway.channels.feishu.long_connection import FeishuLongConnectionChannel
+from src.channel_gateway.channels.feishu.webhook import FeishuWebhookChannel
+from src.channel_gateway.channels.http.local_debug import HttpDebugChannel
 from src.channel_gateway.core.nonebot_runtime import initialize_nonebot2
-from src.channel_gateway.core.session.context import session_context_controller
 import src.qfaos.config as config
 from src.observability_hub.exports import ObservabilityHubExports
 
@@ -15,44 +10,51 @@ def initialize(
     observability: ObservabilityHubExports,
     host: str,
     port: int,
-    feishu_settings: config.channel.Feishu | None = None,
+    channel_config: config.channel.Feishu | config.channel.HTTP | None = None,
 ) -> ChannelGatewayExports:
     """
     渠道适配层 (Channel Gateway) 的初始化引导函数。
     
     此函数会被 `src.app.bootstrap` 在应用启动时调用。它负责：
     1. 初始化底层的机器人框架（如 NoneBot2）并绑定网络监听地址。
-    2. 探测并初始化特定渠道（如飞书长连接 SDK）的运行环境。
-    3. 收集并暴露所有与渠道事件相关的"入口函数"和"解析器"，
-       供上层（如 App 层的长连接 runner 或 webhook server）调用。
+    2. 根据配置实例化对应的渠道处理器（实现 IChannel 接口）。
+    3. 组装并返回强类型的 ChannelGatewayExports 对象。
        
     Args:
+        observability: 观测性中心导出接口
         host: NoneBot2 需要绑定的主机地址
         port: NoneBot2 需要绑定的端口
-        feishu_settings: 飞书应用配置，用于初始化发送器
+        channel_config: 当前启用的渠道配置
         
     Returns:
         ChannelGatewayExports: 包含该层所有关键实例和方法引用的强类型数据类
     """
-    if feishu_settings:
-        feishu_sender = FeishuAsyncSender(
-            app_id=feishu_settings.app_id, 
-            app_secret=feishu_settings.app_secret,
-            mock_mode=False,
-            observability=observability
-        )
-    else:
-        feishu_sender = FeishuAsyncSender(mock_mode=True, observability=observability)
+    if isinstance(channel_config, config.channel.Feishu):
+        # 始终初始化 NoneBot2，因为 Webhook 模式依赖它
+        nb2 = initialize_nonebot2(host=host, port=port)
+        
+        if channel_config.mode == config.channel.feishu.Mode.LongConnection:
+            channel = FeishuLongConnectionChannel(channel_config, observability)
+        elif channel_config.mode == config.channel.feishu.Mode.Webhook:
+            channel = FeishuWebhookChannel(channel_config, observability, nb2)
+        else:
+            raise ValueError(f"暂不支持的飞书运行模式: {channel_config.mode}")
 
-    return ChannelGatewayExports(
-        layer="channel_gateway",
-        status="initialized",
-        nonebot2=initialize_nonebot2(host=host, port=port),
-        feishu_long_connection_parser=parse_feishu_long_connection_event,
-        run_feishu_long_connection=run_feishu_long_connection,
-        feishu_webhook_entry=receive_feishu_webhook,
-        feishu_sender=feishu_sender,
-        # T4 新增：利用导出口（Exports）统一对外暴露出刚才实例化的全局单例 session_context_controller
-        # 这就相当于给外面的老总们（编排引擎等模块）配了直接查户口的接口，免得乱 import
-        session_context=session_context_controller,
-    )
+        return ChannelGatewayExports(
+            layer="channel_gateway",
+            status="initialized",
+            active_channel=config.channel.Channel.Feishu,
+            channel=channel,
+            nonebot2=nb2
+        )
+
+    if isinstance(channel_config, config.channel.HTTP):
+        return ChannelGatewayExports(
+            layer="channel_gateway",
+            status="initialized",
+            active_channel=config.channel.Channel.HTTP,
+            channel=HttpDebugChannel(channel_config, observability),
+            nonebot2=None,
+        )
+
+    raise ValueError(f"暂不支持的 channel 配置: {type(channel_config).__name__}")

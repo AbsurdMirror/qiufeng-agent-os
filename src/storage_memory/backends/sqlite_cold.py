@@ -89,12 +89,12 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         await asyncio.to_thread(_sync_insert)
 
     @override
-    async def get_facts(self, logic_id: str, user_id: str) -> dict[str, Serializable]:
+    async def get_facts(self, logic_id: str, actor_id: str) -> dict[str, Serializable]:
         """【预留】从冷记忆中提取事实。
 
         Args:
             logic_id: 业务逻辑 ID。
-            user_id: 用户 ID。
+            actor_id: 统一主体 ID。
 
         Returns:
             提取的事实字典，当前版本返回空。

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import src.qfaos.config as Config
 
 
 @dataclass(frozen=True)
@@ -29,32 +30,22 @@ class UniversalEvent:
     进入编排引擎前均会被解析器归一化为本数据结构。
     
     Attributes:
-        event_id (str): 平台下发的全局唯一事件标识。
         timestamp (int): 事件发生的毫秒级时间戳。
-        platform_type (str): 来源平台标识，例如 "feishu"。
-        user_id (str): 发送者的平台级用户 ID（如飞书的 open_id）。
-        group_id (str | None): 所在群聊 ID（如果为群消息）。
-        room_id (str | None): 所在房间 ID。
-        message_id (str): 渠道方返回的原始消息 ID，用于会话回复与引用。
+        platform (enum): 来源平台标识，例如 "feishu"。
         contents (tuple[UniversalEventContent, ...]): 消息内容块元组，支持富文本/多模态内容组合。
         raw_event (dict[str, object]): 原始事件字典快照，用于 Debug 和兜底排查。
+        actor_id (str | None): 系统统一后的主体身份 ID，由网关层在完成身份映射后补齐。
     """
-    event_id: str
     timestamp: int
-    platform_type: str
-    user_id: str
-    group_id: str | None
-    room_id: str | None
-    message_id: str
+    platform: Config.Channel
     contents: tuple[UniversalEventContent, ...]
     raw_event: dict[str, object]
-    logical_uid: str | None = None # 添加用于T4阶段身份映射的字段
+    actor_id: str
 
     @property
     def text(self) -> str:
         """
-        向后兼容属性：快速提取事件中的首个文本内容。
-        在 P0 阶段主要处理纯文本消息时非常有用，允许现有代码通过 event.text 直接获取文本。
+        快速提取事件中的首个文本内容。
         
         Returns:
             str: 提取的文本数据，若无则返回空字符串。

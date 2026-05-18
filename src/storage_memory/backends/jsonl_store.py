@@ -154,13 +154,17 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
             if path.exists():
                 with open(path, "r", encoding="utf-8") as f:
                     lines = f.readlines()
-                limit = request.history_block_limit
-                subset = lines[-limit:] if limit > 0 else lines
-                history_blocks = [
-                    ContextBlock.deserialize(_loads_serializable(line))
-                    for line in subset
-                    if line.strip()
-                ]
+                current_tokens = 0
+                kept_blocks: list[ContextBlock] = []
+                for line in reversed(lines):
+                    if not line.strip():
+                        continue
+                    block = ContextBlock.deserialize(_loads_serializable(line))
+                    if current_tokens + block.token_count > request.max_loaded_tokens:
+                        break
+                    current_tokens += block.token_count
+                    kept_blocks.insert(0, block)
+                history_blocks = kept_blocks
             
             # 加载系统片段
             sys_key = build_sys_key(logic_id=request.logic_id, session_id=request.session_id)
