@@ -38,6 +38,5 @@ def initialize(
         channel_gateway=channel_gateway,
         model_provider=model_provider,
         execution_context=execution_ctx,
-        register_handler=orchestrator.register_handler,
-        run=orchestrator.run,
+        orchestrator=orchestrator,
     )

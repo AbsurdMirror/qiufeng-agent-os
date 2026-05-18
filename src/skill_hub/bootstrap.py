@@ -24,7 +24,4 @@ def initialize(observability: ObservabilityHubExports) -> SkillHubExports:
         status="initialized",
         capability_hub=capability_hub,
         primitive_manager=primitive_manager,
-        list_capabilities=capability_hub.list_capabilities,
-        get_capability=capability_hub.get_capability,
-        invoke_capability=capability_hub.invoke,
     )

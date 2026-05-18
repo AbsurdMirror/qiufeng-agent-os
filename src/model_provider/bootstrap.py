@@ -1,7 +1,3 @@
-from src.domain.models import (
-    ModelRequest,
-    ModelResponse,
-)
 from src.model_provider.exports import ModelProviderExports
 from src.model_provider.routing.router import ModelRouter
 from src.observability_hub.exports import ObservabilityHubExports
@@ -21,10 +17,4 @@ def initialize(observability: ObservabilityHubExports) -> ModelProviderExports:
         layer="model_provider",
         status="initialized",
         client=client,
-        invoke_sync=lambda request: _invoke_sync(client=client, request=request),
     )
-
-
-def _invoke_sync(client: ModelRouter, request: ModelRequest) -> ModelResponse:
-    """包装代理：通过客户端发起同步推理请求"""
-    return client.completion(request)

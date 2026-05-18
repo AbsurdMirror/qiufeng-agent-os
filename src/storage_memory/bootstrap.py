@@ -33,11 +33,4 @@ def initialize(
         layer="storage_memory",
         status="initialized",
         manager=manager,
-        append_context_block=manager.append_context_block,
-        archive_context_block=manager.archive_context_block,
-        read_context_snapshot=manager.read_context_snapshot,
-        upsert_system_part=manager.upsert_system_part,
-        delete_context_history=manager.delete_context_history,
-        persist_runtime_state=manager.persist_runtime_state,
-        load_runtime_state=manager.load_runtime_state,
     )

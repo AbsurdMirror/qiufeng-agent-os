@@ -163,7 +163,6 @@ class RegisteredCapabilityHub:
             )
         except Exception as e:
             error = format_user_facing_error(e, summary="能力调用失败")
-            print(error)
             self._observability.record(
                 trace_id,
                 {
