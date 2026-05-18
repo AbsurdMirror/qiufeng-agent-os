@@ -40,7 +40,7 @@ class ChannelGatewayExports:
         self.channel.run(on_event, observability)
 
 
-    def send_reply(
+    async def send_reply(
         self,
         reply: ReplyText | FeishuReplyCard,
         event: UniversalEvent,
@@ -49,7 +49,7 @@ class ChannelGatewayExports:
         """
         通过当前渠道发送响应消息。
         """
-        return self.channel.send(reply, event, trace_id)
+        return await self.channel.send(reply, event, trace_id)
 
     async def download_image(
         self,

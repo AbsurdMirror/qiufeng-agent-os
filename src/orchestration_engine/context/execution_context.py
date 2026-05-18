@@ -233,7 +233,7 @@ class SessionExecutionContext:
         )
 
     async def send_message(self, _channel: Config.Channel, text: str) -> bool:
-        return self.channel_gateway.send_reply(
+        return await self.channel_gateway.send_reply(
             ReplyText(content=text),
             self.event,
             self.runtime_context.trace_id,
@@ -244,7 +244,7 @@ class SessionExecutionContext:
         template_id: str,
         template_variable: Mapping[str, Serializable],
     ) -> bool:
-        return self.channel_gateway.send_reply(
+        return await self.channel_gateway.send_reply(
             FeishuReplyCard(
                 template_id=template_id,
                 template_variable=template_variable,

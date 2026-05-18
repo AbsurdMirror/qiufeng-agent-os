@@ -9,7 +9,7 @@ def require_mapping(value: Mapping[str, Serializable], key: str) -> Mapping[str,
     nested = value.get(key)
     if not isinstance(nested, Mapping):
         raise ValueError(f"missing_{key}")
-    return nested
+    return cast(Mapping[str, Serializable], nested)
 
 
 def require_str(value: Mapping[str, Serializable], key: str) -> str:

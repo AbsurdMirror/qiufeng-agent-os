@@ -242,12 +242,12 @@ class HttpDebugChannel(IChannel):
         asyncio.run(_serve())
 
     @override
-    def send(self, reply: ReplyText | FeishuReplyCard, event: UniversalEvent, trace_id: str) -> bool:
+    async def send(self, reply: ReplyText | FeishuReplyCard, event: UniversalEvent, trace_id: str) -> bool:
         """同步发送回复消息。目前仅支持文本回复。"""
         if isinstance(reply, ReplyText):
             # 由于 HttpDebugSender.send_text_reply 是异步的，这里需要运行它
             # 但实际上它只是操作 ContextVar，并没有真正的 I/O
-            return asyncio.run(self.sender.send_text_reply(reply, event, trace_id))
+            return await self.sender.send_text_reply(reply, event, trace_id)
         
         self.observability.record(trace_id, f"HTTP Debug channel unsupported reply type: {type(reply)}", "ERROR")
         return False

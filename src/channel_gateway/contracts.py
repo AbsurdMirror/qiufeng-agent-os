@@ -23,7 +23,7 @@ class IChannel(Protocol):
         """
         ...
 
-    def send(self, reply: ReplyText | FeishuReplyCard, event: UniversalEvent, trace_id: str) -> bool:
+    async def send(self, reply: ReplyText | FeishuReplyCard, event: UniversalEvent, trace_id: str) -> bool:
         """
         发送响应消息到对应渠道。
         

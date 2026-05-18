@@ -147,7 +147,7 @@ class FeishuWebhookChannel(IChannel):
                 self._stop_event.set()
 
     @override
-    def send(self, reply: ReplyText | FeishuReplyCard, event: UniversalEvent, trace_id: str) -> bool:
+    async def send(self, reply: ReplyText | FeishuReplyCard, event: UniversalEvent, trace_id: str) -> bool:
         """
         同步发送消息，内部桥接异步发送器。
         """
