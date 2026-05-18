@@ -65,13 +65,13 @@ def _normalize_data(data: object, memo: set[int] | None = None) -> Serializable:
 
     # 1. 基础标量类型：直接终止递归
     if data is None or isinstance(data, (str, bytes, int, float, bool)):
-        return {"v": f"{data}"}
+        return f"{data}"
 
     # 2. 循环引用检测：使用对象 ID
     # 注意：只有可变对象或复杂对象才需要记录 ID，这里简单起见记录所有非标量
     obj_id = id(data)
     if obj_id in memo:
-        return {"v": f"<Circular Reference @{obj_id}>"}
+        return f"<Circular Reference @{obj_id}>"
     memo.add(obj_id)
 
     # 3. 处理 Mapping (dict 等)
@@ -104,4 +104,4 @@ def _normalize_data(data: object, memo: set[int] | None = None) -> Serializable:
         return res
 
     # 7. 兜底逻辑
-    return {"v": f"{data}"}
+    return f"{data}"

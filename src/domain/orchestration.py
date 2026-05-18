@@ -61,6 +61,16 @@ class ExecutionEvent:
             raw_event=event.raw_event,
         )
 
+    def serialize(self) -> Serializable:
+        return {
+            "trace_id": self.trace_id,
+            "logic_id": self.logic_id,
+            "channel": self.channel.value,
+            "type": self.type,
+            "session_id": self.session_id,
+            "actor_id": self.actor_id,
+            "payload": self.payload,
+        }
 
 @dataclass(frozen=True)
 class ModelExecutionOutput:

@@ -109,6 +109,14 @@ class SimpleOrchestrator(BaseOrchestrator):
                 logic_id=self._logic_id,
                 session_id=session_id,
             )
+            self._execution_context.observability.record(
+                trace_id,
+                {
+                    "event": "SimpleOrchestrator.execute_handler",
+                    "execution_event": execution_event.serialize(),
+                },
+                "INFO"
+            )
             await self._execute_handler(execution_event, self._execution_context)
 
             # 3. 自动持久化执行后的状态与增量记忆

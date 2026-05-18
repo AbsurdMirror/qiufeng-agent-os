@@ -128,10 +128,16 @@ class SessionExecutionContext:
         while iterations < max_iterations:
             if current_prompt:
                 current_user_message = build_user_message(model_name, current_prompt)
-                await self.append_context_block(ContextBlock.message_block(
+                current_user_message_block = ContextBlock.message_block(
                     block_id=f"auto_{self.runtime_context.trace_id}_{iterations}",
                     message=current_user_message,
-                ))
+                )
+                await self.append_context_block(current_user_message_block)
+                self.record(
+                    "sessionExeContext.model_ask.prompt",
+                    current_user_message_block.serialize(),
+                    "INFO"
+                )
 
             # 准备工具集
             selected_tools: list[CapabilityDescription] = []
@@ -159,6 +165,14 @@ class SessionExecutionContext:
             
             response = self.model_router.completion(model_request)
             last_output = self._to_model_output(response)
+            self.record(
+                "sessionExeContext.model_ask.output",
+                {
+                    "assistant_message": "" if last_output.assistant_message is None else last_output.assistant_message.serialize(),
+                    "tool_calls": [tc.serialize() for tc in last_output.tool_calls]
+                },
+                "INFO"
+            )
 
             assistant_message = last_output.assistant_message
             assert assistant_message is not None, "Model response assistant_message is None"
@@ -180,13 +194,19 @@ class SessionExecutionContext:
                 )
                 tool_result_messages.append(tool_result.tool_message)
 
-            await self.append_context_block(
-                ContextBlock.tool_call_block(
-                    block_id=f"tool_call_{self.runtime_context.trace_id}_{iterations}",
-                    request_message=assistant_message,
-                    tool_result_messages=tuple(tool_result_messages),
-                )
+            tool_call_block = ContextBlock.tool_call_block(
+                block_id=f"tool_call_{self.runtime_context.trace_id}_{iterations}",
+                request_message=assistant_message,
+                tool_result_messages=tuple(tool_result_messages),
             )
+
+            await self.append_context_block(tool_call_block)
+            self.record(
+                "sessionExeContext.model_ask.tool_res",
+                tool_call_block.serialize(),
+                "INFO"
+            )
+
 
             current_prompt = ""
             iterations += 1

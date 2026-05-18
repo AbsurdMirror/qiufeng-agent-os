@@ -56,8 +56,8 @@ def validate_serializable_type(annotation: object) -> None:
             validate_serializable_type(val_type)
         return
 
-    # 5. 处理序列类型 (list / Sequence)
-    if origin in (list, Sequence):
+    # 5. 处理序列类型 (list / tuple / Sequence)
+    if origin in (list, tuple, Sequence):
         if len(args) >= 1:
             validate_serializable_type(cast(object, args[0]))
         return
