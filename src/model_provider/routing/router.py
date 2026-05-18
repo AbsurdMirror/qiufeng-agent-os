@@ -155,11 +155,20 @@ class ModelRouter:
                 block_id=f"repair_{trace_id}_{attempts}",
                 message=repair_message,
             )
+            new_blocks: list[ContextBlock] = []
+            if response.assistant_message is not None:
+                new_blocks.append(
+                    ContextBlock.message_block(
+                        block_id=f"failed_assistant_{trace_id}_{attempts}",
+                        message=response.assistant_message,
+                    )
+                )
+            new_blocks.append(repair_block)
             current_request = ModelRequest(
                 trace_id=trace_id,
                 model_name=current_request.model_name,
                 system_parts=current_request.system_parts,
-                context_blocks=current_request.context_blocks + (repair_block,),
+                context_blocks=current_request.context_blocks + tuple(new_blocks),
                 tools=current_request.tools,
                 generation_config=current_request.generation_config,
             )

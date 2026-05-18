@@ -154,18 +154,42 @@ class ModelOutputParser:
                 # payload 即为解析后的 arguments 字典
                 payload = dict(tool_call.arguments)
                 
+                input_model = capability.input_model
+                assert input_model is not None                
                 # 使用 capability.input_model 进行强类型校验
                 try:
-                    assert capability.input_model is not None
-                    _ = SchemaTranslator.validate_payload(capability.input_model, payload)
-                except (ValidationError, AssertionError) as exc:
-                    raise ToolCallValidationError(
-                        f"tool_args_invalid:{capability_id}:{str(exc)}",
-                        reason_code="tool_args_invalid",
-                        tool_name=capability_id,
-                        tool_index=index,
-                        raw_arguments=json.dumps(payload),
-                    ) from exc
+                    _ = SchemaTranslator.validate_payload(input_model, payload)
+                except ValidationError as exc:
+                    repaired_payload = self._deserialize_json_like_strings_once(payload)
+                    if repaired_payload != payload:
+                        try:
+                            _ = SchemaTranslator.validate_payload(input_model, repaired_payload)
+                            self._record(
+                                trace_id,
+                                "output_parser.tool_call_payload_repaired",
+                                {
+                                    "tool_name": capability_id,
+                                    "tool_index": index,
+                                },
+                                "DEBUG",
+                            )
+                            payload = repaired_payload
+                        except ValidationError:
+                            pass
+                    if payload != tool_call.arguments:
+                        tool_call = ToolCallRequest(
+                            call_id=tool_call.call_id,
+                            tool_name=tool_call.tool_name,
+                            arguments=payload,
+                        )
+                    else:
+                        raise ToolCallValidationError(
+                            f"tool_args_invalid:{capability_id}:{str(exc)}",
+                            reason_code="tool_args_invalid",
+                            tool_name=capability_id,
+                            tool_index=index,
+                            raw_arguments=json.dumps(payload),
+                        ) from exc
                 parsed_requests.append(tool_call)
             except ToolCallValidationError as exc:
                 self._record(
@@ -237,3 +261,39 @@ class ModelOutputParser:
             tool_name=name,
             arguments=arguments,
         )
+
+    def _deserialize_json_like_strings_once(
+        self,
+        payload: dict[str, Serializable],
+    ) -> dict[str, Serializable]:
+        """对顶层字段做一次最小容错。
+
+        这里只处理“值本来应是对象/数组，但模型多包了一层 JSON 字符串”的常见错误，
+        例如把 ``{"request": {...}}`` 错输出成 ``{"request": "{...}"}``。
+        设计上只做一层、只改顶层字段，避免把正常字符串字段过度自动修复。
+        """
+        repaired: dict[str, Serializable] = {}
+        for key, value in payload.items():
+            repaired[key] = self._deserialize_json_like_string(value)
+        return repaired
+
+    def _deserialize_json_like_string(self, value: Serializable) -> Serializable:
+        """若字段值是形如 JSON 对象/数组的字符串，则尝试反序列化一次。"""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if not text or text[0] not in "{[":
+            return value
+        try:
+            parsed = cast(object, json.loads(text))
+        except json.JSONDecodeError:
+            return value
+        if isinstance(parsed, Mapping):
+            normalized_mapping: dict[str, Serializable] = {}
+            parsed_mapping = cast(Mapping[object, object], parsed)
+            for key, item in parsed_mapping.items():
+                normalized_mapping[str(key)] = cast(Serializable, item)
+            return normalized_mapping
+        if isinstance(parsed, list):
+            return cast(list[Serializable], parsed)
+        return value

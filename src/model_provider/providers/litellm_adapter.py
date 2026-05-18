@@ -160,9 +160,30 @@ class LiteLLMAdapter:
                     )
                     tool_calls = tuple(parsed_tool_calls)
                 except ToolCallValidationError as exc:
+                    raw_tool_calls_text = str(tool_call_candidates)
+                    raw_assistant_content_parts: list[str] = []
+                    if content:
+                        raw_assistant_content_parts.append(content)
+                    raw_assistant_content_parts.append(raw_tool_calls_text)
+                    raw_assistant_content = "\ntool_calls:\n".join(raw_assistant_content_parts)
+
+                    raw_assistant_message = build_assistant_message(
+                        model_name=model_name,
+                        content=raw_assistant_content,
+                        tool_calls=(),
+                    )
+
+                    sanitized_repair_error = ToolCallValidationError(
+                        exc.error_text,
+                        reason_code=exc.reason_code,
+                        tool_name=exc.tool_name,
+                        tool_index=exc.tool_index,
+                        raw_arguments=None,
+                    )
                     response = ModelResponse(
                         model_name=model_name,
                         success=False,
+                        assistant_message=raw_assistant_message,
                         finish_reason="tool_call_error",
                         provider_id=provider_id,
                         usage=usage,
@@ -172,9 +193,10 @@ class LiteLLMAdapter:
                             "response_raw": str(response_raw),
                             "reason": "tool_calls_parse_failed",
                             "tool_error": exc.to_dict(),
+                            "raw_tool_calls": raw_tool_calls_text,
                         },
                     )
-                    return self._return_build_result(response, exc, capture_repair_error)
+                    return self._return_build_result(response, sanitized_repair_error, capture_repair_error)
             assistant_message = build_assistant_message(
                 model_name=model_name,
                 content=content,

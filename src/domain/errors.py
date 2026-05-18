@@ -29,12 +29,12 @@ class ModelResponseRepairableError(Exception):
 
     def to_repair_prompt(self) -> str:
         """生成供模型重试时追加的修复提示词。"""
-        return (
-            f"你的上一次{self.target_label}在解析阶段出错，请严格按照本轮规范重新输出。\n"
-            "要求：只输出符合规范的结果，不要附加解释文本。\n"
-            f"上一次{self.target_label}为: {self.invalid_output}\n"
+        parts: list[str] = [
+            f"你的上一次{self.target_label}在解析阶段出错，请严格按照本轮规范重新输出。",
+            "要求：只输出符合规范的结果，不要附加解释文本。",
             f"解析错误: {self.error_text}"
-        )
+        ]
+        return "\n".join(parts)
 
 
 class ModelTokenOverflowError(Exception):
