@@ -82,8 +82,8 @@ class StorageMemoryManager:
         """
         self._observability.record(
             "system",
+            "storage.context_block.append",
             {
-                "event": "storage.context_block.append",
                 "logic_id": logic_id,
                 "session_id": session_id,
                 "block_id": block.block_id,
@@ -113,8 +113,8 @@ class StorageMemoryManager:
         """仅执行冷记忆归档。"""
         self._observability.record(
             "system",
+            "storage.context_block.archive",
             {
-                "event": "storage.context_block.archive",
                 "logic_id": logic_id,
                 "session_id": session_id,
                 "block_id": block.block_id,
@@ -131,8 +131,8 @@ class StorageMemoryManager:
         """读取指定会话的上下文快照，集成热记忆、温记忆召回与画像注入。"""
         self._observability.record(
             "system",
+            "storage.context_snapshot.read",
             {
-                "event": "storage.context_snapshot.read",
                 "logic_id": request.logic_id,
                 "session_id": request.session_id,
                 "max_loaded_tokens": request.max_loaded_tokens,
@@ -188,8 +188,8 @@ class StorageMemoryManager:
         """更新系统提示词片段。"""
         self._observability.record(
             "system",
+            "storage.system_part.upsert",
             {
-                "event": "storage.system_part.upsert",
                 "logic_id": logic_id,
                 "session_id": session_id,
                 "source": part.source,
@@ -206,8 +206,8 @@ class StorageMemoryManager:
         """全量清理会话历史（包含热、温、冷记忆）。"""
         self._observability.record(
             "system",
+            "storage.context_history.delete",
             {
-                "event": "storage.context_history.delete",
                 "logic_id": logic_id,
                 "session_id": session_id,
             },
@@ -234,8 +234,8 @@ class StorageMemoryManager:
         """持久化运行时状态。"""
         self._observability.record(
             "system",
+            "storage.runtime_state.persist",
             {
-                "event": "storage.runtime_state.persist",
                 "logic_id": logic_id,
                 "session_id": session_id,
             },

@@ -80,8 +80,8 @@ class ModelRouter:
             try:
                 self._observability.record(
                     trace_id,
+                    "model.completion.started",
                     {
-                        "event": "model.completion.started",
                         "attempts": attempts,
                         "current_request": current_request
                     },
@@ -103,8 +103,8 @@ class ModelRouter:
                     repair_error = None
                 self._observability.record(
                     trace_id,
+                    "model.completion.done",
                     {
-                        "event": "model.completion.done",
                         "success": response.success,
                         "repair_error": repair_error,
                     },

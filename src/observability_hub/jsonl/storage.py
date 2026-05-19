@@ -66,6 +66,7 @@ class JSONLStorageEngine:
             # 将 NormalizedRecord 的核心字段序列化为字典
             record_dict = {
                 "trace_id": record.trace_id,           # 请求链路唯一标识
+                "event_name": record.event_name,       # 事件名称
                 "level": record.level.value,           # 日志级别（枚举值转字符串）
                 "payload": record.payload,             # 原始载荷（可能是 dict/str/任意对象）
                 "timestamp_ms": record.timestamp_ms    # 毫秒级时间戳

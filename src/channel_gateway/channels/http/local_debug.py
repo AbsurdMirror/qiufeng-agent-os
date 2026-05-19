@@ -175,8 +175,8 @@ class HttpDebugChannel(IChannel):
                 except TimeoutError:
                     self.observability.record(
                         "http-debug",
+                        "cg.http.timeout",
                         {
-                            "event": "cg.http.timeout",
                             "event_id": cast(str, event.raw_event["platform_event_id"]),
                             "route": self.settings.route,
                         },
@@ -194,8 +194,8 @@ class HttpDebugChannel(IChannel):
                     state = get_current_http_debug_request()
                     self.observability.record(
                         state.trace_id or "http-debug",
+                        "cg.http.error",
                         {
-                            "event": "cg.http.error",
                             "event_id": state.event_id,
                             "error": str(exc),
                         },
@@ -224,8 +224,8 @@ class HttpDebugChannel(IChannel):
 
             self.observability.record(
                 "http-debug",
+                "cg.http.started",
                 {
-                    "event": "cg.http.started",
                     "host": self.settings.host,
                     "port": self.settings.port,
                     "route": self.settings.route,

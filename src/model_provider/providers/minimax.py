@@ -62,7 +62,7 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
         self._adapter: LiteLLMAdapter | None = adapter
 
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
-        self._observability.record(trace_id, {"event": event, "payload": payload}, level)
+        self._observability.record(trace_id, event, payload, level)
 
     def _probe_runtime(self) -> MiniMaxRuntimeState:
         """探测当前运行环境是否满足调用 MiniMax 的条件"""

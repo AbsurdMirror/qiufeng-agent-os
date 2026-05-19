@@ -85,7 +85,7 @@ class ModelOutputParser:
         self._observability: ObservabilityHubExports = observability
 
     def _record(self, trace_id: str, event: str, payload: object, level: str = "DEBUG") -> None:
-        self._observability.record(trace_id, {"event": event, "payload": payload}, level)
+        self._observability.record(trace_id, event, payload, level)
 
     def parse_message_content(
         self,

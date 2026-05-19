@@ -284,7 +284,8 @@ class SessionExecutionContext:
     def record(self, event_name: str, payload: Serializable, level: str = "INFO") -> None:
         self.observability.record(
             self.runtime_context.trace_id,
-            {"event": event_name, "payload": payload},
+            event_name,
+            payload,
             level,
         )
 

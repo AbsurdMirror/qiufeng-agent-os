@@ -25,6 +25,7 @@ class NormalizedRecord:
     最终都会被拍平并转换为此结构，以便于后续持久化到 JSONL 或 Elasticsearch。
     """
     trace_id: str
+    event_name: str
     level: LogLevel
     payload: Serializable
     timestamp_ms: int
@@ -32,6 +33,7 @@ class NormalizedRecord:
 
 def record(
     trace_id: str,
+    event_name: str,
     data: object,
     level: LogLevel | str = LogLevel.INFO,
 ) -> NormalizedRecord:
@@ -40,6 +42,7 @@ def record(
     
     Args:
         trace_id: 必须携带的追踪ID，用于串联单次请求的所有日志
+        event_name: 事件名称，用于区分不同的打点场景
         data: 任意格式的原始数据（支持字符串、嵌套字典、BaseModel实例）
         level: 日志级别
         
@@ -54,6 +57,7 @@ def record(
     payload = _normalize_data(data)
     return NormalizedRecord(
         trace_id=trace_id,
+        event_name=event_name,
         level=level,
         payload=payload,
         timestamp_ms=int(time.time() * 1000),

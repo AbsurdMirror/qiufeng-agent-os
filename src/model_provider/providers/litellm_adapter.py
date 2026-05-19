@@ -82,7 +82,7 @@ class LiteLLMAdapter:
         self._parser: ModelOutputParser = parser or ModelOutputParser(observability=observability)
 
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
-        self._observability.record(trace_id, {"event": event, "payload": payload}, level)
+        self._observability.record(trace_id, event, payload, level)
 
     def build_model_response(
         self,
@@ -363,8 +363,8 @@ class LiteLLMAdapter:
         messages = [self.to_litellm_message(message) for message in compacted_messages]
         self._observability.record(
             request.trace_id,
+            "model.completion.build_provider_messages",
             {
-                "event": "model.completion.build_provider_messages",
                 "message_count": len(messages),
                 "system_part_count": len(request.system_parts),
                 "context_block_count": len(request.context_blocks),

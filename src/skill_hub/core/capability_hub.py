@@ -130,8 +130,8 @@ class RegisteredCapabilityHub:
         trace_id = str(request.metadata.get("trace_id", "unknown"))
         self._observability.record(
             trace_id,
+            "capability.invoke.started",
             {
-                "event": "capability.invoke.started",
                 "capability_id": request.capability_id,
                 "payload": request.payload,
                 "domain": capability.domain,
@@ -165,8 +165,8 @@ class RegisteredCapabilityHub:
             error = format_user_facing_error(e, summary="能力调用失败")
             self._observability.record(
                 trace_id,
+                "capability.invoke.failed",
                 {
-                    "event": "capability.invoke.failed",
                     "capability_id": request.capability_id,
                     "error": error,
                 },
@@ -183,8 +183,8 @@ class RegisteredCapabilityHub:
         
         self._observability.record(
             trace_id,
+            "capability.invoke.completed",
             {
-                "event": "capability.invoke.completed",
                 "capability_id": result.capability_id,
                 "success": result.success,
                 "output": result.output if result.success else None,

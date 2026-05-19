@@ -111,8 +111,8 @@ class SimpleOrchestrator(BaseOrchestrator):
             )
             self._execution_context.observability.record(
                 trace_id,
+                "SimpleOrchestrator.execute_handler",
                 {
-                    "event": "SimpleOrchestrator.execute_handler",
                     "execution_event": execution_event.serialize(),
                 },
                 "INFO"
@@ -127,8 +127,8 @@ class SimpleOrchestrator(BaseOrchestrator):
         except Exception as exc:
             self._execution_context.observability.record(
                 trace_id,
+                "oe.simple_orchestrator.error",
                 {
-                    "event": "oe.simple_orchestrator.error",
                     "error": str(exc),
                     "session_id": session_id,
                     "actor_id": event.actor_id,

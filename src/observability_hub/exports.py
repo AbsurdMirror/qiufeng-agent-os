@@ -37,6 +37,7 @@ class ObservabilityHubExports:
     def record(
         self,
         trace_id: str,
+        event_name: str,
         data: Mapping[str, object] | str | object,
         level: LogLevel | str = LogLevel.INFO,
     ) -> None:
@@ -46,10 +47,11 @@ class ObservabilityHubExports:
         不仅进行数据归一化（拍平），还会根据初始化配置自动写入持久化存储（如 JSONL 文件）。
         
         @param trace_id: 追踪 ID。
+        @param event_name: 事件名称，用于区分不同的打点场景。
         @param data: 待记录的数据，支持 dict, str, dataclass, Pydantic model 等。
         @param level: 日志级别，默认为 INFO。
         """
-        normalized = internal_record(trace_id, data, level)
+        normalized = internal_record(trace_id, event_name, data, level)
         if self.jsonl_storage:
             self.jsonl_storage.write_record(normalized)
 

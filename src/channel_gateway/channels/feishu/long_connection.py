@@ -131,8 +131,8 @@ class FeishuLongConnectionChannel(IChannel):
             temp_trace_id = observability.trace_id_generator()
             observability.record(
                 temp_trace_id,
+                "channel.feishu.raw_event_received",
                 {
-                    "event": "channel.feishu.raw_event_received",
                     "payload_preview": str(payload)[:1000],
                 },
                 "INFO",
