@@ -105,6 +105,37 @@ async def get_logs(request: web.Request) -> web.Response:
         "total_count_hint": len(all_lines)
     })
 
+async def get_metadata(request: web.Request) -> web.Response:
+    """获取 event_name 和 trace_id 的去重建议列表。"""
+    log_file_str = cast(str, request.app.get("log_file", DEFAULT_LOG_FILE))
+    log_file = Path(log_file_str)
+    
+    events: set[str] = set()
+    trace_ids: set[str] = set()
+    
+    if log_file.exists():
+        # 扫描最近的 2000 条记录来生成建议
+        all_lines: list[str] = []
+        with open(log_file, "r", encoding="utf-8") as f:
+            # 简单处理：读取最后 2000 行
+            lines = f.readlines()
+            all_lines = lines[-2000:]
+            
+        for line in all_lines:
+            try:
+                record = cast(dict[str, object], json.loads(line))
+                if ev := record.get("event_name"):
+                    events.add(cast(str, ev))
+                if tid := record.get("trace_id"):
+                    trace_ids.add(cast(str, tid))
+            except Exception:
+                continue
+                
+    return web.json_response({
+        "events": sorted(list(events)),
+        "trace_ids": sorted(list(trace_ids))
+    })
+
 async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     """WebSocket 实时推送。"""
     ws = web.WebSocketResponse()
@@ -208,6 +239,7 @@ def main() -> None:
     
     _ = app.router.add_get("/", get_index)
     _ = app.router.add_get("/api/logs", get_logs)
+    _ = app.router.add_get("/api/metadata", get_metadata)
     _ = app.router.add_get("/ws", websocket_handler)
     
     app.on_startup.append(start_background_tasks)
