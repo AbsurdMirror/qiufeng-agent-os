@@ -31,6 +31,11 @@ class RuntimeOptions:
     host: str
     port: int
     route: str
+    model_type: str
+    model_name: str | None
+    api_key: str | None
+    base_url: str | None
+    max_tokens: int
 
 
 def _build_startup_parser(*, add_help: bool) -> argparse.ArgumentParser:
@@ -47,6 +52,18 @@ def _build_startup_parser(*, add_help: bool) -> argparse.ArgumentParser:
     _ = parser.add_argument("--port", type=int, default=18080, help="HTTP 模式监听端口。")
     _ = parser.add_argument("--route", default="/send", help="HTTP 模式消息发送路由。")
     _ = parser.add_argument("--console-log", action="store_true", help="是否在控制台打印实时日志")
+    
+    # 模型相关参数
+    _ = parser.add_argument(
+        "--model-type",
+        choices=("minimax", "custom"),
+        default="minimax",
+        help="模型类型：minimax 或 custom。",
+    )
+    _ = parser.add_argument("--model-name", help="模型名称。")
+    _ = parser.add_argument("--api-key", help="API Key。")
+    _ = parser.add_argument("--base-url", help="Base URL。")
+    _ = parser.add_argument("--max-tokens", type=int, default=204800, help="上下文窗口大小。")
     return parser
 
 
@@ -59,15 +76,22 @@ def _parse_runtime_options(argv: list[str]) -> RuntimeOptions:
     host = getattr(args, "host", "127.0.0.1")
     port = getattr(args, "port", 18080)
     route = getattr(args, "route", "/send")
-    assert isinstance(mode, str)
-    assert isinstance(host, str)
-    assert isinstance(port, int)
-    assert isinstance(route, str)
+    model_type = getattr(args, "model_type", "minimax")
+    model_name = getattr(args, "model_name", None)
+    api_key = getattr(args, "api_key", None)
+    base_url = getattr(args, "base_url", None)
+    max_tokens = getattr(args, "max_tokens", 204800)
+
     return RuntimeOptions(
         mode=mode,
         host=host,
         port=port,
         route=route,
+        model_type=model_type,
+        model_name=model_name,
+        api_key=api_key,
+        base_url=base_url,
+        max_tokens=max_tokens,
     )
 
 
@@ -359,15 +383,26 @@ base_dir = Path(__file__).parent
 runtime_options = _parse_runtime_options(sys.argv[1:])
 channel_cfg = _build_channel_config(base_dir=base_dir, runtime_options=runtime_options)
 
-# 2. MiniMax 模型配置初始化
-minimax_api_key_path = base_dir / "minimax_api_key"
-minimax_api_key = minimax_api_key_path.read_text(encoding="utf-8").strip()
-
-minimax_cfg = Config.model.MiniMax(
-    model_name="minimax/MiniMax-M2.7",
-    api_key=minimax_api_key,
-    base_url="https://api.minimaxi.com/v1",
-)
+# 2. 模型配置初始化
+if runtime_options.model_type == "minimax":
+    model_name = runtime_options.model_name or "minimax/MiniMax-M2.7"
+    api_key = runtime_options.api_key or _read_secret_file(base_dir / "minimax_api_key", "minimax_api_key")
+    base_url = runtime_options.base_url or "https://api.minimaxi.com/v1"
+    model_cfg = Config.model.MiniMax(
+        model_name=model_name,
+        api_key=api_key,
+        base_url=base_url,
+    )
+else:
+    model_name = runtime_options.model_name or "transtreams-default"
+    api_key = runtime_options.api_key or "sk-transtreams-internal"
+    base_url = runtime_options.base_url or "http://172.20.8.22:8000/v1"
+    model_cfg = Config.model.Custom(
+        model_name=model_name,
+        api_key=api_key,
+        base_url=base_url,
+        max_tokens=runtime_options.max_tokens,
+    )
 
 # 3. 记忆与观测配置
 memory_cfg = Config.memory.Memory(
@@ -381,7 +416,7 @@ log_cfg = Config.observability.Jsonl(
 # 4. 组装总配置并创建 QFAOS 实例
 config = Config.QFAConfig(
     channel=channel_cfg,
-    models=[minimax_cfg],
+    models=[model_cfg],
     memory=memory_cfg,
     observability=log_cfg,
     tools=Config.tools.Pytool(enable=True)
@@ -772,7 +807,7 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
     # --- 3. AI 模式 (利用 auto_call 简化 ReAct) ---
     try:
         model_output = await session_ctx.model_ask(
-            model_name="minimax/MiniMax-M2.7",
+            model_name=model_cfg.model_name,
             prompt=user_input,
             all_tools=True,
             auto_call=True
