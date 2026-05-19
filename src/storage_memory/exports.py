@@ -50,11 +50,17 @@ class StorageMemoryExports:
         """
         await self.manager.upsert_system_part(logic_id, session_id, part)
 
-    async def delete_context_history(self, logic_id: str, session_id: str) -> None:
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
         """
         删除指定会话的所有历史记录。
         """
-        await self.manager.delete_context_history(logic_id, session_id)
+        await self.manager.delete_session(logic_id, session_id)
+
+    async def delete_actor(self, logic_id: str) -> None:
+        """
+        删除指定 Actor 的所有历史记录。
+        """
+        await self.manager.delete_actor(logic_id)
 
     async def persist_runtime_state(
         self, logic_id: str, session_id: str, state: Mapping[str, Serializable]

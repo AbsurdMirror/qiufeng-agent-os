@@ -14,7 +14,6 @@ from src.domain.context import (
 )
 from src.domain.types import Serializable
 from ..contracts.protocols import HotMemoryProtocol
-from ..internal.keys import build_hot_key, build_state_key, build_sys_key
 
 
 def _loads_serializable(raw: str) -> Serializable:
@@ -48,15 +47,9 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self.max_tokens: int = max_tokens
 
-    def _get_path_from_key(self, key: str) -> Path:
+    def _get_path_from_key(self, type_: str, logic_id: str, session_id: str) -> Path:
         """将 Redis 风格的 key 映射为本地文件路径。"""
-        parts = key.split(":")
-        if len(parts) >= 3:
-            prefix, logic_id, session_id = parts[0], parts[1], parts[2]
-            path = self.base_dir / prefix / logic_id / f"{session_id}.jsonl"
-        else:
-            path = self.base_dir / f"{key.replace(':', '_')}.jsonl"
-
+        path = self.base_dir / type_ / logic_id / f"{session_id}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -68,8 +61,7 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         block: ContextBlock,
     ) -> None:
         """追加一条热记忆块到 JSONL 文件，并执行双重阈值裁剪。"""
-        hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
-        path = self._get_path_from_key(hot_key)
+        path = self._get_path_from_key("hot", logic_id, session_id)
         payload = block.serialize()
 
         def _sync_append() -> None:
@@ -115,8 +107,7 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         part: SystemPromptPart,
     ) -> None:
         """更新系统提示词片段。"""
-        sys_key = build_sys_key(logic_id=logic_id, session_id=session_id)
-        path = self._get_path_from_key(sys_key).with_suffix(".json")
+        path = self._get_path_from_key("system_parts", logic_id, session_id).with_suffix(".json")
 
         def _sync_upsert() -> None:
             data: dict[str, Serializable] = {}
@@ -134,8 +125,7 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         request: ContextLoadRequest,
     ) -> ContextLoadResult:
         """读取上下文快照。"""
-        hot_key = build_hot_key(logic_id=request.logic_id, session_id=request.session_id)
-        path = self._get_path_from_key(hot_key)
+        path = self._get_path_from_key("hot", request.logic_id, request.session_id)
         
         def _sync_load() -> ContextLoadResult:
             # 加载历史块
@@ -156,8 +146,7 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
                 history_blocks = kept_blocks
             
             # 加载系统片段
-            sys_key = build_sys_key(logic_id=request.logic_id, session_id=request.session_id)
-            sys_path = self._get_path_from_key(sys_key).with_suffix(".json")
+            sys_path = self._get_path_from_key("system_parts", logic_id=request.logic_id, session_id=request.session_id).with_suffix(".json")
             system_parts: list[SystemPromptPart] = []
             if sys_path.exists():
                 data = _load_json_object_file(sys_path)
@@ -171,20 +160,36 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         return await asyncio.to_thread(_sync_load)
 
     @override
-    async def delete_context_history(self, logic_id: str, session_id: str) -> None:
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
         """删除会话历史文件。"""
-        hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
-        path = self._get_path_from_key(hot_key)
-        sys_key = build_sys_key(logic_id=logic_id, session_id=session_id)
-        sys_path = self._get_path_from_key(sys_key).with_suffix(".json")
+        path = self._get_path_from_key("hot", logic_id=logic_id, session_id=session_id)
+        sys_path = self._get_path_from_key("system_parts", logic_id=logic_id, session_id=session_id).with_suffix(".json")
+        state_path = self._get_path_from_key("runtime_state", logic_id=logic_id, session_id=session_id).with_suffix(".json")
 
         def _sync_delete() -> None:
             if path.exists():
                 os.remove(path)
             if sys_path.exists():
                 os.remove(sys_path)
+            if state_path.exists():
+                os.remove(state_path)
 
         await asyncio.to_thread(_sync_delete)
+
+    @override
+    async def delete_actor(self, logic_id: str) -> None:
+        """删除指定 Actor (logic_id) 的所有数据。"""
+        import shutil
+
+        def _sync_delete_actor() -> None:
+            # 这里的 logic_id 被映射到了子目录中
+            prefixes = ["hot", "system_parts", "runtime_state"]
+            for prefix in prefixes:
+                actor_dir = self.base_dir / prefix / logic_id
+                if actor_dir.exists() and actor_dir.is_dir():
+                    shutil.rmtree(actor_dir)
+
+        await asyncio.to_thread(_sync_delete_actor)
 
     @override
     async def persist_runtime_state(
@@ -194,8 +199,7 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         state: Mapping[str, Serializable],
     ) -> dict[str, Serializable]:
         """持久化运行时状态。"""
-        state_key = build_state_key(logic_id=logic_id, session_id=session_id)
-        path = self._get_path_from_key(state_key).with_suffix(".json")
+        path = self._get_path_from_key("runtime_state", logic_id=logic_id, session_id=session_id).with_suffix(".json")
         payload = dict(state)
 
         def _sync_persist() -> dict[str, Serializable]:
@@ -208,8 +212,7 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
     @override
     async def load_runtime_state(self, logic_id: str, session_id: str) -> dict[str, Serializable]:
         """加载运行时状态。"""
-        state_key = build_state_key(logic_id=logic_id, session_id=session_id)
-        path = self._get_path_from_key(state_key).with_suffix(".json")
+        path = self._get_path_from_key("runtime_state", logic_id=logic_id, session_id=session_id).with_suffix(".json")
 
         def _sync_load() -> dict[str, Serializable]:
             if not path.exists():

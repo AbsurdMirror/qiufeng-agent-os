@@ -104,13 +104,37 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
         )
 
     @override
-    async def delete_context_history(self, logic_id: str, session_id: str) -> None:
-        """删除指定会话的所有热记忆和系统片段。"""
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
+        """删除指定会话的所有热记忆、状态和系统片段。"""
         hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
         _ = self._hot_memory.pop(hot_key, None)
 
         sys_key = build_sys_key(logic_id=logic_id, session_id=session_id)
         _ = self._system_parts.pop(sys_key, None)
+
+        state_key = build_state_key(logic_id=logic_id, session_id=session_id)
+        _ = self._runtime_states.pop(state_key, None)
+
+    @override
+    async def delete_actor(self, logic_id: str) -> None:
+        """删除指定 Actor (logic_id) 的所有数据。"""
+        # 1. 删除热记忆
+        actor_prefix = f"hot_memory:{logic_id}:"
+        keys_to_del = [k for k in self._hot_memory.keys() if k.startswith(actor_prefix)]
+        for k in keys_to_del:
+            _ = self._hot_memory.pop(k, None)
+
+        # 2. 删除系统片段
+        sys_prefix = f"system_parts:{logic_id}:"
+        keys_to_del = [k for k in self._system_parts.keys() if k.startswith(sys_prefix)]
+        for k in keys_to_del:
+            _ = self._system_parts.pop(k, None)
+
+        # 3. 删除运行时状态
+        state_prefix = f"runtime_state:{logic_id}:"
+        keys_to_del = [k for k in self._runtime_states.keys() if k.startswith(state_prefix)]
+        for k in keys_to_del:
+            _ = self._runtime_states.pop(k, None)
 
     @override
     async def persist_runtime_state(

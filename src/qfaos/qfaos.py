@@ -272,6 +272,27 @@ class QFAOS:
         """
         self.channel_gateway.register_session_id_resolver(resolver)
 
+    @validate_call
+    async def delete_actor(
+        self,
+        logic_id: Annotated[str, Field(min_length=1, description="业务逻辑 ID (Actor)")],
+    ) -> None:
+        """
+        全量清理指定 Actor 的所有历史记忆记录（含热记忆、冷记忆、运行时状态）。
+        """
+        await self.storage_memory.delete_actor(logic_id)
+
+    @validate_call
+    async def delete_session(
+        self,
+        logic_id: Annotated[str, Field(min_length=1, description="业务逻辑 ID")],
+        session_id: Annotated[str, Field(min_length=1, description="会话 ID")],
+    ) -> None:
+        """
+        删除指定会话的所有历史记录。
+        """
+        await self.storage_memory.delete_session(logic_id, session_id)
+
     @property
     def primitives(self) -> SecurityPrimitiveManager:
         """

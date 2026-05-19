@@ -42,8 +42,12 @@ class HotMemoryProtocol(Protocol):
         """读取指定会话的上下文快照（含 System Parts 和 History Blocks）"""
         raise NotImplementedError
 
-    async def delete_context_history(self, logic_id: str, session_id: str) -> None:
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
         """删除指定会话的所有历史记忆记录"""
+        raise NotImplementedError
+
+    async def delete_actor(self, logic_id: str) -> None:
+        """删除指定 Actor (logic_id) 的所有历史记忆记录"""
         raise NotImplementedError
 
     async def persist_runtime_state(
@@ -85,8 +89,12 @@ class ColdMemoryProtocol(Protocol):
     async def get_facts(self, logic_id: str, actor_id: str) -> dict[str, Serializable]:
         raise NotImplementedError
 
-    async def delete_history(self, logic_id: str, session_id: str) -> None:
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
         """清理指定会话的冷记忆"""
+        raise NotImplementedError
+
+    async def delete_actor(self, logic_id: str) -> None:
+        """清理指定 Actor (logic_id) 的冷记忆"""
         raise NotImplementedError
 
 

@@ -149,12 +149,32 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         )
 
     @override
-    async def delete_context_history(self, logic_id: str, session_id: str) -> None:
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
         """删除会话历史。"""
         hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
         _ = self._redis.delete(hot_key)
         sys_key = build_sys_key(logic_id=logic_id, session_id=session_id)
         _ = self._redis.delete(sys_key)
+        state_key = build_state_key(logic_id=logic_id, session_id=session_id)
+        _ = self._redis.delete(state_key)
+
+    @override
+    async def delete_actor(self, logic_id: str) -> None:
+        """删除指定 Actor (logic_id) 的所有数据。"""
+        # 使用 SCAN 找到所有相关的 key
+        patterns = [
+            f"hot_memory:{logic_id}:*",
+            f"system_parts:{logic_id}:*",
+            f"runtime_state:{logic_id}:*",
+        ]
+        for pattern in patterns:
+            cursor = 0
+            while True:
+                cursor, keys = self._redis.scan(cursor=cursor, match=pattern, count=100)
+                if keys:
+                    _ = self._redis.delete(*keys)
+                if cursor == 0:
+                    break
 
     @override
     async def persist_runtime_state(

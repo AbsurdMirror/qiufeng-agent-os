@@ -198,7 +198,7 @@ class StorageMemoryManager:
         )
         await self._hot.upsert_system_part(logic_id, session_id, part)
 
-    async def delete_context_history(
+    async def delete_session(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID")],
         session_id: Annotated[str, Field(description="会话 ID")],
@@ -206,7 +206,7 @@ class StorageMemoryManager:
         """全量清理会话历史（包含热、温、冷记忆）。"""
         self._observability.record(
             "system",
-            "storage.context_history.delete",
+            "storage.session.delete",
             {
                 "logic_id": logic_id,
                 "session_id": session_id,
@@ -215,14 +215,35 @@ class StorageMemoryManager:
         )
         
         # 并发执行清理任务
-        tasks = [self._hot.delete_context_history(logic_id=logic_id, session_id=session_id)]
+        tasks = [self._hot.delete_session(logic_id=logic_id, session_id=session_id)]
         
         if self._warm:
             tasks.append(self._warm.delete_history(logic_id=logic_id, session_id=session_id))
         
         if self._cold:
-            tasks.append(self._cold.delete_history(logic_id=logic_id, session_id=session_id))
+            tasks.append(self._cold.delete_session(logic_id=logic_id, session_id=session_id))
             
+        _ = await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def delete_actor(
+        self,
+        logic_id: Annotated[str, Field(description="业务逻辑 ID (Actor)")],
+    ) -> Annotated[None, Field(description="无返回值")]:
+        """全量清理指定 Actor 的所有历史（包含热、冷记忆）。"""
+        self._observability.record(
+            "system",
+            "storage.actor.delete",
+            {
+                "logic_id": logic_id,
+            },
+            "INFO",
+        )
+
+        tasks = [self._hot.delete_actor(logic_id=logic_id)]
+
+        if self._cold:
+            tasks.append(self._cold.delete_actor(logic_id=logic_id))
+
         _ = await asyncio.gather(*tasks, return_exceptions=True)
 
     async def persist_runtime_state(

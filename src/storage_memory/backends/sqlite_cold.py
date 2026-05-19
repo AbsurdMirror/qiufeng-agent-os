@@ -103,7 +103,7 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         return {}
 
     @override
-    async def delete_history(self, logic_id: str, session_id: str) -> None:
+    async def delete_session(self, logic_id: str, session_id: str) -> None:
         """清理指定会话的冷记忆。"""
 
         def _sync_delete() -> None:
@@ -118,6 +118,23 @@ class SQLiteColdMemory(ColdMemoryProtocol):
                 conn.commit()
 
         await asyncio.to_thread(_sync_delete)
+
+    @override
+    async def delete_actor(self, logic_id: str) -> None:
+        """清理指定 Actor (logic_id) 的所有冷记忆。"""
+
+        def _sync_delete_actor() -> None:
+            with sqlite3.connect(self.db_path) as conn:
+                _ = conn.execute(
+                    """
+                    DELETE FROM context_archives
+                    WHERE logic_id = ?
+                    """,
+                    (logic_id,),
+                )
+                conn.commit()
+
+        await asyncio.to_thread(_sync_delete_actor)
 
     async def query_history(
         self,
