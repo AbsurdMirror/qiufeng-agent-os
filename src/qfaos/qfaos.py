@@ -22,6 +22,7 @@ from src.orchestration_engine.context.execution_context import ExecutionContext
 from src.orchestration_engine.runtime.simple_orchestrator import SimpleOrchestrator
 
 from src.model_provider.providers.minimax import MiniMaxModelProviderClient
+from src.model_provider.providers.custom import CustomModelProviderClient
 from src.model_provider.routing.router import ModelRouter
 from src.skill_hub.primitives.core import PolicyResult
 from src.skill_hub.primitives.registry import SecurityPrimitiveManager
@@ -74,7 +75,15 @@ class QFAOS:
                     observability=self.observability,
                 )
             else:
-                raise QFAInvalidConfigError(f"未知模型类型: {model_cfg.model_name}")
+                clients[model_cfg.model_name] = CustomModelProviderClient(
+                    api_key=model_cfg.api_key,
+                    model_name=model_cfg.model_name,
+                    base_url=model_cfg.base_url,
+                    max_tokens=model_cfg.max_tokens,
+                    input_cost=model_cfg.input_cost_per_token,
+                    output_cost=model_cfg.output_cost_per_token,
+                    observability=self.observability,
+                )
         
         self.model_router: ModelRouter = ModelRouter(
             clients= clients,

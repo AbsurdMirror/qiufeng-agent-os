@@ -54,7 +54,9 @@ class ModelRouter:
 
     def get_context_budget(self, model_name: str) -> ContextBudget:
         """获取指定模型的上下文预算配置，若未显式配置则返回默认值"""
-        return build_context_budget(model_name)
+        client = self._clients.get(model_name)
+        max_context_tokens = getattr(client, "max_tokens", None) if client else None
+        return build_context_budget(model_name, max_context_tokens=max_context_tokens)
 
     def completion(
         self,

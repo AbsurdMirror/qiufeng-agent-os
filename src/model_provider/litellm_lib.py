@@ -35,5 +35,25 @@ def _patch_litellm_model_cost():
 # 执行补丁
 _patch_litellm_model_cost()
 
+def register_model_cost(
+    model_name: str,
+    max_tokens: int,
+    input_cost_per_token: float = 0.0,
+    output_cost_per_token: float = 0.0,
+) -> None:
+    """
+    动态向 litellm 注册模型的成本和元数据信息。
+    """
+    if model_name in litellm.model_cost: # pyright: ignore[reportUnknownMemberType]
+        return
+
+    litellm.model_cost[model_name] = { # pyright: ignore[reportUnknownMemberType]
+        "max_tokens": max_tokens,
+        "input_cost_per_token": input_cost_per_token,
+        "output_cost_per_token": output_cost_per_token,
+        "model_name": model_name,
+        "lite_llm_model_name": model_name.split("/")[-1],
+    }
+
 # 重新导出 litellm，供项目内其他模块使用
-__all__ = ["litellm"]
+__all__ = ["litellm", "register_model_cost"]
