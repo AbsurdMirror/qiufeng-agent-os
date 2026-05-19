@@ -2,9 +2,11 @@ from typing import Protocol
 
 from src.domain.models import (
     ModelRequest,
+    ModelResponse,
 )
+from src.domain.context import ContextBudget
 from src.observability_hub.exports import ObservabilityHubExports
-from src.model_provider.providers.litellm_adapter import LiteLLMAdapter, LiteLLMRawResponse
+from src.model_provider.litellm.litellm_adapter import LiteLLMAdapter, LiteLLMRawResponse
 
 class RawModelProviderClient(Protocol):
     """
@@ -26,3 +28,18 @@ class RawModelProviderClient(Protocol):
 
     def completion(self, request: ModelRequest) -> LiteLLMRawResponse:
         raise NotImplementedError
+
+
+class ModelProvider(Protocol):
+    """
+    模型提供商对外接口协议 (Outer Interface)。
+    定义了模型抽象层向外暴露的核心能力。
+    """
+    def add_client(self, model_name: str, client: RawModelProviderClient) -> None:
+        ...
+
+    def get_context_budget(self, model_name: str) -> ContextBudget:
+        ...
+
+    def completion(self, request: ModelRequest) -> ModelResponse:
+        ...

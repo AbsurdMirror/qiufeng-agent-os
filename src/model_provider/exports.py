@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 
 from src.domain.models import ModelRequest, ModelResponse
-from src.model_provider.routing.router import ModelRouter
+from src.domain.context import ContextBudget
+from src.model_provider.contracts import ModelProvider, RawModelProviderClient
 
 
 @dataclass(frozen=True)
@@ -15,7 +16,25 @@ class ModelProviderExports:
     """
     layer: str
     status: str
-    client: ModelRouter
+    client: ModelProvider
+
+    def add_client(self, model_name: str, client: RawModelProviderClient) -> None:
+        """
+        动态添加一个新的模型客户端。
+        
+        @param model_name: 模型名称。
+        @param client: 具体的模型提供商客户端。
+        """
+        return self.client.add_client(model_name, client)
+
+    def get_context_budget(self, model_name: str) -> ContextBudget:
+        """
+        获取指定模型的上下文预算。
+        
+        @param model_name: 模型名称。
+        @return: 上下文预算对象。
+        """
+        return self.client.get_context_budget(model_name)
 
     def invoke_sync(self, request: ModelRequest) -> ModelResponse:
         """

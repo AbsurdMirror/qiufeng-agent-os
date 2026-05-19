@@ -3,7 +3,7 @@ from src.storage_memory.exports import StorageMemoryExports
 from src.orchestration_engine.context.state_context_manager import StateContextManager
 from src.orchestration_engine.context.execution_context import ExecutionContext
 from src.observability_hub.exports import ObservabilityHubExports
-from src.model_provider.routing.router import ModelRouter
+from src.model_provider.exports import ModelProviderExports
 from src.channel_gateway.exports import ChannelGatewayExports
 from src.skill_hub.exports import SkillHubExports
 from src.orchestration_engine.runtime.base_orchestrator import BaseOrchestrator
@@ -15,7 +15,7 @@ def initialize(
     skill_hub: SkillHubExports,
     storage_memory: StorageMemoryExports,
     observability: ObservabilityHubExports,
-    model_provider: ModelRouter,
+    model_provider: ModelProviderExports,
 ) -> OrchestrationEngineExports:
     """
     编排引擎层 (Orchestration Engine) 的初始化引导函数。

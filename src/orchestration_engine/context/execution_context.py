@@ -16,8 +16,8 @@ from src.domain.types import Serializable
 from src.observability_hub.exports import ObservabilityHubExports
 from src.orchestration_engine.context.runtime_context import RuntimeContext
 from src.orchestration_engine.context.state_context_manager import StateContextManager
-from src.model_provider.routing.router import ModelRouter
-from src.model_provider.input_normalizer import (
+from src.model_provider.exports import ModelProviderExports
+from src.model_provider.core.input_normalizer import (
     build_tool_result_message,
     build_user_message,
 )
@@ -30,7 +30,7 @@ class SessionExecutionContext:
     runtime_context: RuntimeContext
     skill_hub: SkillHubExports
     storage_memory: StorageMemoryExports
-    model_router: ModelRouter
+    model_router: ModelProviderExports
     channel_gateway: ChannelGatewayExports
     observability: ObservabilityHubExports
 
@@ -40,7 +40,7 @@ class SessionExecutionContext:
         runtime_context: RuntimeContext,
         skill_hub: SkillHubExports,
         storage_memory: StorageMemoryExports,
-        model_router: ModelRouter,
+        model_router: ModelProviderExports,
         channel_gateway: ChannelGatewayExports,
         observability: ObservabilityHubExports,
     ) -> None:
@@ -163,7 +163,7 @@ class SessionExecutionContext:
                 tools=tuple(selected_tools),
             )
             
-            response = self.model_router.completion(model_request)
+            response = self.model_router.invoke_sync(model_request)
             last_output = self._to_model_output(response)
             self.record(
                 "sessionExeContext.model_ask.output",
@@ -299,8 +299,8 @@ class SessionExecutionContext:
 
     def _to_capability_result(self, response: ModelResponse) -> CapabilityResult:
         """将 ModelResponse 转换为统一的 CapabilityResult 格式。"""
-        # 自动推导 ModelRouter.completion 的输出模型
-        output_model = SchemaTranslator.func_to_output_model(self.model_router.completion)
+        # 自动推导 ModelProviderExports.invoke_sync 的输出模型
+        output_model = SchemaTranslator.func_to_output_model(self.model_router.invoke_sync)
         # 将模型响应序列化为符合 Schema 的字典
         output_dict = SchemaTranslator.serialize_instance(output_model, response)
         
@@ -369,7 +369,7 @@ class ExecutionContext:
     state_manager: StateContextManager
     skill_hub: SkillHubExports
     storage_memory: StorageMemoryExports
-    model_router: ModelRouter
+    model_router: ModelProviderExports
     channel_gateway: ChannelGatewayExports
     observability: ObservabilityHubExports
 
@@ -379,7 +379,7 @@ class ExecutionContext:
         state_manager: StateContextManager,
         skill_hub: SkillHubExports,
         storage_memory: StorageMemoryExports,
-        model_router: ModelRouter,
+        model_router: ModelProviderExports,
         channel_gateway: ChannelGatewayExports,
         observability: ObservabilityHubExports,
     ) -> None:

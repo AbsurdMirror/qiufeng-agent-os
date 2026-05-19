@@ -4,7 +4,7 @@ from importlib.util import find_spec
 from typing import cast
 from pydantic import BaseModel
 
-from src.model_provider.litellm_lib import litellm
+from src.model_provider.litellm.litellm_lib import litellm
 from src.domain.errors import ModelResponseRepairableError
 from src.domain.models import (
     ConversationMessage,
@@ -13,12 +13,12 @@ from src.domain.models import (
     ModelUsage,
 )
 from src.domain.capabilities import CapabilityDescription
-from src.model_provider.validators.output_parser import (
+from src.model_provider.core.output_parser import (
     SchemaValidationError,
     ToolCallValidationError,
     ModelOutputParser,
 )
-from src.model_provider.input_normalizer import (
+from src.model_provider.core.input_normalizer import (
     build_assistant_message,
     compact_request_messages,
     to_provider_message,

@@ -1,11 +1,11 @@
 from typing import override
 from dataclasses import dataclass, field
-from src.model_provider.litellm_lib import litellm, register_model_cost
+from src.model_provider.litellm.litellm_lib import litellm, register_model_cost
 
 from src.domain.models import ModelResponse
 from src.domain.types import Serializable
 from src.model_provider.contracts import RawModelProviderClient
-from src.model_provider.providers.litellm_adapter import (
+from src.model_provider.litellm.litellm_adapter import (
     probe_litellm_runtime, 
     LiteLLMAdapter,
     LiteLLMRawResponse,

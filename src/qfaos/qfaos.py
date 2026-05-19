@@ -21,9 +21,10 @@ from src.orchestration_engine.context.state_context_manager import StateContextM
 from src.orchestration_engine.context.execution_context import ExecutionContext
 from src.orchestration_engine.runtime.simple_orchestrator import SimpleOrchestrator
 
-from src.model_provider.providers.minimax import MiniMaxModelProviderClient
-from src.model_provider.providers.custom import CustomModelProviderClient
-from src.model_provider.routing.router import ModelRouter
+from src.model_provider.litellm.minimax import MiniMaxModelProviderClient
+from src.model_provider.litellm.custom import CustomModelProviderClient
+from src.model_provider.litellm.router import LiteLLMModelProvider
+from src.model_provider.exports import ModelProviderExports
 from src.skill_hub.primitives.core import PolicyResult
 from src.skill_hub.primitives.registry import SecurityPrimitiveManager
 from src.model_provider.contracts import RawModelProviderClient
@@ -43,6 +44,7 @@ class QFAOS:
     """
 
     orchestrator: SimpleOrchestrator
+    model_provider: ModelProviderExports
 
     def __init__(
         self, 
@@ -85,9 +87,14 @@ class QFAOS:
                     observability=self.observability,
                 )
         
-        self.model_router: ModelRouter = ModelRouter(
+        inner_router = LiteLLMModelProvider(
             clients= clients,
             observability=self.observability,
+        )
+        self.model_provider = ModelProviderExports(
+            layer="model_provider",
+            status="initialized",
+            client=inner_router,
         )
         self.skill_hub: SkillHubExports = initialize_skill_hub(observability=self.observability)
         if isinstance(_config.channel, Config.channel.CLI):
@@ -105,7 +112,7 @@ class QFAOS:
         # 1. 创建状态管理器
         state_manager = StateContextManager(
             self.storage_memory,
-            self.model_router,
+            self.model_provider,
             default_load_context_token_count=_config.memory.load_context_token_count,
         )
         
@@ -114,7 +121,7 @@ class QFAOS:
             state_manager=state_manager,
             skill_hub=self.skill_hub,
             storage_memory=self.storage_memory,
-            model_router=self.model_router,
+            model_router=self.model_provider,
             channel_gateway=self.channel_gateway,
             observability=self.observability,
         )
@@ -134,7 +141,7 @@ class QFAOS:
             skill_hub = self.skill_hub,
             storage_memory = self.storage_memory,
             observability = self.observability,
-            model_provider = self.model_router,
+            model_provider = self.model_provider,
             channel_gateway = self.channel_gateway,
         )
 

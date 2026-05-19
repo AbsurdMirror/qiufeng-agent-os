@@ -1,5 +1,5 @@
 from src.model_provider.exports import ModelProviderExports
-from src.model_provider.routing.router import ModelRouter
+from src.model_provider.litellm.router import LiteLLMModelProvider
 from src.observability_hub.exports import ObservabilityHubExports
 
 
@@ -12,7 +12,7 @@ def initialize(observability: ObservabilityHubExports) -> ModelProviderExports:
     """
     # T4: MP-P0-01, MP-P0-02
     # 默认情况下不注册任何具体 Inner Client，Router 会在请求 'default' 模型时自动触发内聚的 Mock 逻辑。
-    client = ModelRouter(clients={}, observability=observability)
+    client = LiteLLMModelProvider(clients={}, observability=observability)
     return ModelProviderExports(
         layer="model_provider",
         status="initialized",

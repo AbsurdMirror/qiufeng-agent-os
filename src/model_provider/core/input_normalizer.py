@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import json
-from src.model_provider.litellm_lib import litellm
+from src.model_provider.litellm.litellm_lib import litellm
 from typing import cast
 
 from src.domain.context import ContextBudget

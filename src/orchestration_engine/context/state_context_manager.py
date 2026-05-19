@@ -8,7 +8,7 @@ from src.domain.events import UniversalEvent
 from src.orchestration_engine.context.runtime_context import RuntimeContext
 from src.storage_memory.exports import StorageMemoryExports
 from src.domain.types import Serializable
-from src.model_provider.routing.router import ModelRouter
+from src.model_provider.exports import ModelProviderExports
 
 
 class StateContextManager:
@@ -18,18 +18,18 @@ class StateContextManager:
     def __init__(
         self,
         storage_memory: StorageMemoryExports,
-        model_provider: ModelRouter,
+        model_provider: ModelProviderExports,
         default_load_context_token_count: int = 1_000_000,
     ):
         self._storage_memory: StorageMemoryExports = storage_memory
-        self._model_provider: ModelRouter = model_provider
+        self._model_provider: ModelProviderExports = model_provider
         self._default_load_context_token_count: int = default_load_context_token_count
         # 按 (logic_id, session_id) 双键索引 RuntimeContext。
         # 旧实现仅按 session_id 建索引，会在多业务逻辑共用相同 session_id 时互相覆盖。
         self._contexts: dict[tuple[str, str], RuntimeContext] = {}
 
     @property
-    def model_router(self) -> ModelRouter:
+    def model_router(self) -> ModelProviderExports:
         return self._model_provider
 
     async def initialize_context(

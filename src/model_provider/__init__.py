@@ -21,17 +21,18 @@ from src.domain.models import (
     UserMessage,
 )
 from .exports import ModelProviderExports
-from .providers.litellm_adapter import (
+from .litellm.litellm_adapter import (
     LiteLLMRuntimeState,
     probe_litellm_runtime,
     LiteLLMAdapter,
 )
-from .providers.minimax import (
+from .litellm.minimax import (
     MiniMaxModelProviderClient,
     MiniMaxRuntimeState,
 )
-from .routing.router import ModelRouter
-from .validators.output_parser import (
+from .litellm.router import LiteLLMModelProvider
+from .contracts import ModelProvider, RawModelProviderClient
+from .core.output_parser import (
     SchemaValidationError,
     ToolCallValidationError,
     ModelOutputParser,
@@ -54,7 +55,9 @@ __all__ = [
     "UserMessage",
     "initialize",
     "probe_litellm_runtime",
-    "ModelRouter",
+    "LiteLLMModelProvider",
+    "ModelProvider",
+    "RawModelProviderClient",
     "ModelOutputParser",
     "LiteLLMAdapter",
 ]

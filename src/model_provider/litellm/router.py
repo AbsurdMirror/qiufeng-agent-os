@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, override
 
 from pydantic import Field
 
@@ -7,15 +7,15 @@ from src.domain.models import (
     ModelRequest,
     ModelResponse,
 )
-from src.model_provider.contracts import RawModelProviderClient
-from src.model_provider.providers.litellm_adapter import (
+from src.model_provider.contracts import RawModelProviderClient, ModelProvider
+from src.model_provider.litellm.litellm_adapter import (
     LiteLLMAdapter,
 )
-from src.model_provider.validators.output_parser import (
+from src.model_provider.core.output_parser import (
     ModelOutputParser,
 )
 
-from src.model_provider.input_normalizer import (
+from src.model_provider.core.input_normalizer import (
     build_context_budget,
     build_user_message,
 )
@@ -23,9 +23,9 @@ from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.errors import format_user_facing_error
 from src.domain.context import ContextBlock
 
-class ModelRouter:
+class LiteLLMModelProvider(ModelProvider):
     """
-    模型路由分发器 (Model Routing)
+    基于 LiteLLM 的模型提供商实现。
     实现 T4 阶段的 MP-P0-01 (名称匹配)
     它就像个智能电话分机：接到请求后，根据名字呼叫确切的大模型实例。
     """
@@ -48,16 +48,19 @@ class ModelRouter:
         client.set_observability(self._observability)
         client.set_adapter(self._adapter)
 
+    @override
     def add_client(self, model_name: str, client: RawModelProviderClient) -> None:
         self._inject_dependencies(client)
         self._clients[model_name] = client
 
+    @override
     def get_context_budget(self, model_name: str) -> ContextBudget:
         """获取指定模型的上下文预算配置，若未显式配置则返回默认值"""
         client = self._clients.get(model_name)
         max_context_tokens = getattr(client, "max_tokens", None) if client else None
         return build_context_budget(model_name, max_context_tokens=max_context_tokens)
 
+    @override
     def completion(
         self,
         request: Annotated[ModelRequest, Field(description="模型补全请求对象")],
