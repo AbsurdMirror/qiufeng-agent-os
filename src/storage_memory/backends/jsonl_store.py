@@ -40,18 +40,13 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
 
     def __init__(
         self,
-        base_dir: str | Path = ".storage",
-        max_blocks: int | None = 10,
-        max_tokens: int | None = None,
+        base_dir: str | Path,
+        max_tokens: int
     ) -> None:
         """初始化 JSONLHotMemoryStore。"""
-        if max_blocks is None and max_tokens is None:
-            raise ValueError("At least one of max_blocks or max_tokens must be set")
-            
         self.base_dir: Path = Path(base_dir)
         self.base_dir.mkdir(parents=True, exist_ok=True)
-        self.max_blocks: int | None = max_blocks
-        self.max_tokens: int | None = max_tokens
+        self.max_tokens: int = max_tokens
 
     def _get_path_from_key(self, key: str) -> Path:
         """将 Redis 风格的 key 映射为本地文件路径。"""
@@ -89,27 +84,21 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
             # 2. 追加
             items.append(payload)
 
-            # 3. 双重裁剪
-            # 3.1 按块数裁剪
-            if self.max_blocks is not None and len(items) > self.max_blocks:
-                items = items[-self.max_blocks :]
+            # 3. 裁剪逻辑 (按 Token 裁剪)
+            current_tokens = 0
+            keep_index = len(items)
+            for i in range(len(items) - 1, -1, -1):
+                item = items[i]
+                assert isinstance(item, Mapping)
+                token_count = item.get("token_count", None)
+                assert isinstance(token_count, int)
+                if current_tokens + token_count > self.max_tokens:
+                    break
+                current_tokens += token_count
+                keep_index = i
 
-            # 3.2 按 Token 裁剪
-            if self.max_tokens is not None:
-                current_tokens = 0
-                keep_index = len(items)
-                for i in range(len(items) - 1, -1, -1):
-                    item = items[i]
-                    assert isinstance(item, Mapping)
-                    token_count = item.get("token_count", None)
-                    assert isinstance(token_count, int)
-                    if current_tokens + token_count > self.max_tokens:
-                        break
-                    current_tokens += token_count
-                    keep_index = i
-
-                if keep_index > 0:
-                    items = items[keep_index:]
+            if keep_index > 0:
+                items = items[keep_index:]
 
             # 4. 写回
             with open(path, "w", encoding="utf-8") as f:

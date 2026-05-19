@@ -18,15 +18,10 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
 
     def __init__(
         self,
-        max_blocks: int | None = 10,
-        max_tokens: int | None = None,
+        max_tokens: int,
     ) -> None:
         """初始化 InMemoryHotMemoryStore。"""
-        if max_blocks is None and max_tokens is None:
-            raise ValueError("At least one of max_blocks or max_tokens must be set")
-        
-        self.max_blocks: int | None = max_blocks
-        self.max_tokens: int | None = max_tokens
+        self.max_tokens: int = max_tokens
         
         self._hot_memory: dict[str, list[Serializable]] = {}
         self._runtime_states: dict[str, dict[str, Serializable]] = {}
@@ -46,28 +41,22 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
         # 1. 追加新块
         queue.append(block.serialize())
 
-        # 2. 双重裁剪逻辑
-        # 2.1 按块数裁剪
-        if self.max_blocks is not None and len(queue) > self.max_blocks:
-            queue[:] = queue[-self.max_blocks:]
+        # 2. 裁剪逻辑 (按 Token 裁剪)
+        current_tokens = 0
+        keep_index = len(queue)
+        # 从新到旧累加 Token
+        for i in range(len(queue) - 1, -1, -1):
+            item = queue[i]
+            assert isinstance(item, Mapping)
+            token_count = item.get("token_count", None)
+            assert isinstance(token_count, int)
+            if current_tokens + token_count > self.max_tokens:
+                break
+            current_tokens += token_count
+            keep_index = i
 
-        # 2.2 按 Token 裁剪
-        if self.max_tokens is not None:
-            current_tokens = 0
-            keep_index = len(queue)
-            # 从新到旧累加 Token
-            for i in range(len(queue) - 1, -1, -1):
-                item = queue[i]
-                assert isinstance(item, Mapping)
-                token_count = item.get("token_count", None)
-                assert isinstance(token_count, int)
-                if current_tokens + token_count > self.max_tokens:
-                    break
-                current_tokens += token_count
-                keep_index = i
-
-            if keep_index > 0:
-                queue[:] = queue[keep_index:]
+        if keep_index > 0:
+            queue[:] = queue[keep_index:]
 
     @override
     async def upsert_system_part(

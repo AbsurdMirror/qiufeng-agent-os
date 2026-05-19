@@ -13,10 +13,9 @@ from src.domain.types import Serializable
 class HotMemoryProtocol(Protocol):
     """
     热记忆存储协议。
-    负责管理最近的对话上下文，通常具有滑动窗口裁剪特性（基于块数和 Token 长度）。
+    负责管理最近的对话上下文，通常具有滑动窗口裁剪特性（基于 Token 长度）。
     """
-    max_blocks: int | None
-    max_tokens: int | None
+    max_tokens: int
 
     async def append_context_block(
         self,

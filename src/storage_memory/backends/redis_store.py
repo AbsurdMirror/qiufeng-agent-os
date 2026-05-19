@@ -54,16 +54,11 @@ class RedisHotMemoryStore(HotMemoryProtocol):
     def __init__(
         self,
         redis_client: Redis[str],
-        max_blocks: int | None = 10,
-        max_tokens: int | None = None,
+        max_tokens: int,
     ) -> None:
         """初始化 RedisHotMemoryStore。"""
-        if max_blocks is None and max_tokens is None:
-            raise ValueError("At least one of max_blocks or max_tokens must be set")
-            
         self._redis: Redis[str] = redis_client
-        self.max_blocks: int | None = max_blocks
-        self.max_tokens: int | None = max_tokens
+        self.max_tokens: int = max_tokens
 
     @override
     async def append_context_block(
@@ -86,29 +81,20 @@ class RedisHotMemoryStore(HotMemoryProtocol):
             cast(dict[str, object], _loads_serializable(item)) for item in raw_items
         ]
 
-        # 2.2 双重裁剪计算
+        # 2.2 裁剪计算 (按 Token 裁剪)
         keep_start = 0
+        current_tokens = 0
+        token_keep_index = len(items)
+        for i in range(len(items) - 1, -1, -1):
+            token_count = items[i].get("token_count", None)
+            assert isinstance(token_count, int)
+            if current_tokens + token_count > self.max_tokens:
+                break
+            current_tokens += token_count
+            token_keep_index = i
         
-        # 按块数初步裁剪
-        if self.max_blocks is not None and len(items) > self.max_blocks:
-            keep_start = len(items) - self.max_blocks
-            items = items[keep_start:]
-        
-        # 按 Token 进一步裁剪
-        if self.max_tokens is not None:
-            current_tokens = 0
-            token_keep_index = len(items)
-            for i in range(len(items) - 1, -1, -1):
-                token_count = items[i].get("token_count", None)
-                assert isinstance(token_count, int)
-                if current_tokens + token_count > self.max_tokens:
-                    break
-                current_tokens += token_count
-                token_keep_index = i
-            
-            if token_keep_index > 0:
-                keep_start += token_keep_index
-                items = items[token_keep_index:]
+        if token_keep_index > 0:
+            keep_start = token_keep_index
         
         # 3. 执行物理裁剪
         if keep_start > 0:

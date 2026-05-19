@@ -5,76 +5,52 @@ from ..contracts.protocols import HotMemoryProtocol
 from ..backends.in_memory import InMemoryHotMemoryStore
 from ..backends.redis_store import RedisHotMemoryStore
 from ..backends.jsonl_store import JSONLHotMemoryStore
-import src.qfaos.config as Config
+from src.qfaos.config.memory import Memory, Backend
 
 
-def create_store(config: Config.Memory | None = None) -> HotMemoryProtocol:
+def create_store(config: Memory) -> HotMemoryProtocol:
     """
     根据配置创建存储后端，支持自动降级。
     
     降级策略：
-    1. 显式指定 memory -> InMemory
-    2. 显式指定 jsonl -> JSONL
-    3. 显式指定 redis -> 尝试 Redis，失败则降级到 JSONL
+    1. 显式指定 InMemory -> InMemory
+    2. 显式指定 Jsonl -> JSONL
+    3. 显式指定 Redis -> 尝试 Redis，失败则降级到 JSONL
     4. 未指定 -> 尝试 Redis -> 尝试 JSONL -> 降级到 InMemory
     """
-    backend = None
-    redis_url = None
-    jsonl_dir = os.environ.get("JSONL_STORAGE_DIR", ".storage")
-    
-    # 裁剪配置默认值
-    max_blocks = 50
-    max_tokens = 64 * 1024 #64K
+    # 默认值
+    backend = config.backend if config else None
+    token_limit = config.load_context_token_count if config else 1_000_000
+    redis_url = config.redis_url if config else os.environ.get("REDIS_URL")
+    jsonl_dir = config.jsonl_storage_dir if config else os.environ.get("JSONL_STORAGE_DIR", ".storage")
 
-    if config:
-        # 兼容 QFAConfig.Memory 对象
-        backend = getattr(config, "backend", None)
-        redis_url = getattr(config, "redis_url", None)
-        jsonl_dir = getattr(config, "jsonl_storage_dir", jsonl_dir)
-        # 获取裁剪配置
-        max_blocks = getattr(config, "max_blocks", max_blocks)
-        max_tokens = getattr(config, "max_tokens", max_tokens)
-    else:
-        # 回退到环境变量
-        backend = os.environ.get("STORAGE_BACKEND")
-        redis_url = os.environ.get("REDIS_URL")
-        # 环境变量支持裁剪配置
-        env_blocks = os.environ.get("HOT_MEMORY_MAX_BLOCKS")
-        if env_blocks:
-            max_blocks = int(env_blocks)
-        env_tokens = os.environ.get("HOT_MEMORY_MAX_TOKENS")
-        if env_tokens:
-            max_tokens = int(env_tokens)
+    if backend == Backend.InMemory:
+        print(f"Using InMemoryHotMemoryStore (token_limit={token_limit}).")
+        return InMemoryHotMemoryStore(max_tokens=token_limit)
 
-    if backend == "in_memory":
-        print(f"Using InMemoryHotMemoryStore (max_blocks={max_blocks}, max_tokens={max_tokens}).")
-        return InMemoryHotMemoryStore(max_blocks=max_blocks, max_tokens=max_tokens)
+    if backend == Backend.Jsonl:
+        print(f"Using JSONLHotMemoryStore at {jsonl_dir} (token_limit={token_limit}).")
+        return JSONLHotMemoryStore(base_dir=jsonl_dir, max_tokens=token_limit)
 
-    if backend == "jsonl":
-        print(f"Using JSONLHotMemoryStore at {jsonl_dir} (max_blocks={max_blocks}, max_tokens={max_tokens}).")
-        return JSONLHotMemoryStore(base_dir=jsonl_dir, max_blocks=max_blocks, max_tokens=max_tokens)
-
-    # 尝试 Redis (如果显式指定 redis 或未指定)
-    if backend == "redis" or backend is None:
-        resolved_url = redis_url or os.environ.get("REDIS_URL", "redis://localhost:6379")
+    # 尝试 Redis (如果显式指定 Redis 或未指定)
+    if backend == Backend.Redis or backend is None:
+        resolved_url = redis_url or "redis://localhost:6379"
         try:
-            client = redis.from_url(resolved_url, decode_responses=True)
-            _ = client.ping()
-            client.close()
-
             client: redis.Redis[str] = redis.from_url(resolved_url, decode_responses=True)
-            print(f"Connected to Redis at {resolved_url}. Using RedisHotMemoryStore (max_blocks={max_blocks}, max_tokens={max_tokens}).")
-            return RedisHotMemoryStore(client, max_blocks=max_blocks, max_tokens=max_tokens)
+            # 仅在连接成功时返回
+            _ = client.ping()
+            print(f"Connected to Redis at {resolved_url}. Using RedisHotMemoryStore (token_limit={token_limit}).")
+            return RedisHotMemoryStore(client, max_tokens=token_limit)
         except Exception as e:
-            if backend == "redis":
+            if backend == Backend.Redis:
                 print(f"Redis connection failed ({e}). Falling back to JSONL.")
             else:
                 pass # 静默尝试下一个
 
     # 尝试 JSONL (作为 Redis 的降级或默认选项)
     try:
-        print(f"Using JSONLHotMemoryStore at {jsonl_dir} (Fallback, max_blocks={max_blocks}, max_tokens={max_tokens}).")
-        return JSONLHotMemoryStore(base_dir=jsonl_dir, max_blocks=max_blocks, max_tokens=max_tokens)
+        print(f"Using JSONLHotMemoryStore at {jsonl_dir} (Fallback, token_limit={token_limit}).")
+        return JSONLHotMemoryStore(base_dir=jsonl_dir, max_tokens=token_limit)
     except Exception as e:
         print(f"JSONL initialization failed ({e}). Falling back to InMemory.")
-        return InMemoryHotMemoryStore(max_blocks=max_blocks, max_tokens=max_tokens)
+        return InMemoryHotMemoryStore(max_tokens=token_limit)
