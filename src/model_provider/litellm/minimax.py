@@ -45,6 +45,8 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
     """
     MiniMax 模型供应商的具体客户端实现。
     """
+    _adapter: LiteLLMAdapter | None
+
     def __init__(
         self,
         *,
@@ -59,10 +61,20 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
         self._model_name: str | None = model_name
         self._base_url: str | None = base_url
         self._observability: ObservabilityHubExports = observability
-        self._adapter: LiteLLMAdapter | None = adapter
+        self._adapter = adapter
 
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
         self._observability.record(trace_id, event, payload, level)
+
+    @override
+    def set_adapter(self, adapter: object | None) -> None:
+        if adapter is None:
+            self._adapter = None
+            return
+            
+        if not isinstance(adapter, LiteLLMAdapter):
+            raise TypeError(f"MiniMaxModelProviderClient requires LiteLLMAdapter, got {type(adapter)}")
+        self._adapter = adapter
 
     def _probe_runtime(self) -> MiniMaxRuntimeState:
         """探测当前运行环境是否满足调用 MiniMax 的条件"""

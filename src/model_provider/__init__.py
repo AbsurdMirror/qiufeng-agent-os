@@ -31,6 +31,7 @@ from .litellm.minimax import (
     MiniMaxRuntimeState,
 )
 from .litellm.router import LiteLLMModelProvider
+from .openai_sdk.provider import OpenaiSDKModelProvider
 from .contracts import ModelProvider, RawModelProviderClient
 from .core.output_parser import (
     SchemaValidationError,
@@ -56,6 +57,7 @@ __all__ = [
     "initialize",
     "probe_litellm_runtime",
     "LiteLLMModelProvider",
+    "OpenaiSDKModelProvider",
     "ModelProvider",
     "RawModelProviderClient",
     "ModelOutputParser",

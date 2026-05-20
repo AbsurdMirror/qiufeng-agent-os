@@ -24,6 +24,8 @@ from src.orchestration_engine.runtime.simple_orchestrator import SimpleOrchestra
 from src.model_provider.litellm.minimax import MiniMaxModelProviderClient
 from src.model_provider.litellm.custom import CustomModelProviderClient
 from src.model_provider.litellm.router import LiteLLMModelProvider
+from src.model_provider.openai_sdk.client import OpenAIModelClient
+from src.model_provider.openai_sdk.provider import OpenaiSDKModelProvider
 from src.model_provider.exports import ModelProviderExports
 from src.skill_hub.primitives.core import PolicyResult
 from src.skill_hub.primitives.registry import SecurityPrimitiveManager
@@ -67,34 +69,53 @@ class QFAOS:
             observability=self.observability
         )
 
-        clients: dict[str, RawModelProviderClient] = {}
-        for model_cfg in _config.models:
-            if isinstance(model_cfg, Config.model.MiniMax):
-                clients[model_cfg.model_name] = MiniMaxModelProviderClient(
+        # 初始化模型提供商
+        if isinstance(_config.model, Config.model.LitellmProvider):
+            litellm_clients: dict[str, RawModelProviderClient] = {}
+            for model_cfg in _config.model.clients:
+                if isinstance(model_cfg, Config.model.litellm.MiniMax):
+                    litellm_clients[model_cfg.model_name] = MiniMaxModelProviderClient(
+                        api_key=model_cfg.api_key,
+                        model_name=model_cfg.model_name,
+                        base_url=model_cfg.base_url,
+                        observability=self.observability,
+                    )
+                else:
+                    litellm_clients[model_cfg.model_name] = CustomModelProviderClient(
+                        api_key=model_cfg.api_key,
+                        model_name=model_cfg.model_name,
+                        base_url=model_cfg.base_url,
+                        max_tokens=model_cfg.max_tokens,
+                        input_cost=model_cfg.input_cost_per_token,
+                        output_cost=model_cfg.output_cost_per_token,
+                        observability=self.observability,
+                    )
+            inner_provider = LiteLLMModelProvider(
+                clients=litellm_clients,
+                observability=self.observability,
+            )
+        else:
+            openai_clients: dict[str, OpenAIModelClient] = {}
+            for model_cfg in _config.model.clients:
+                openai_clients[model_cfg.model_name] = OpenAIModelClient(
+                    provider_id="openai_sdk",
                     api_key=model_cfg.api_key,
-                    model_name=model_cfg.model_name,
                     base_url=model_cfg.base_url,
-                    observability=self.observability,
+                    organization=model_cfg.organization,
+                    project=model_cfg.project,
+                    max_context_tokens=model_cfg.max_context_tokens,
+                    reserved_output_tokens=model_cfg.reserved_output_tokens,
+                    trim_ratio=model_cfg.trim_ratio,
                 )
-            else:
-                clients[model_cfg.model_name] = CustomModelProviderClient(
-                    api_key=model_cfg.api_key,
-                    model_name=model_cfg.model_name,
-                    base_url=model_cfg.base_url,
-                    max_tokens=model_cfg.max_tokens,
-                    input_cost=model_cfg.input_cost_per_token,
-                    output_cost=model_cfg.output_cost_per_token,
-                    observability=self.observability,
-                )
-        
-        inner_router = LiteLLMModelProvider(
-            clients= clients,
-            observability=self.observability,
-        )
+            inner_provider = OpenaiSDKModelProvider(
+                clients=openai_clients,
+                observability=self.observability,
+            )
+
         self.model_provider = ModelProviderExports(
             layer="model_provider",
             status="initialized",
-            client=inner_router,
+            client=inner_provider,
         )
         self.skill_hub: SkillHubExports = initialize_skill_hub(observability=self.observability)
         if isinstance(_config.channel, Config.channel.CLI):
@@ -128,7 +149,7 @@ class QFAOS:
 
         # 3. 创建默认编排器 (SimpleOrchestrator)
         # 注意：这里使用了配置中的第一个模型作为默认模型
-        default_model_name = _config.models[0].model_name if _config.models else "default-model"
+        default_model_name = _config.model.clients[0].model_name if _config.model.clients else "default-model"
         self.orchestrator = SimpleOrchestrator(
             execution_context=execution_ctx,
             logic_id="default_logic", # 暂定

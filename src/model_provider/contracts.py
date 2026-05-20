@@ -1,12 +1,16 @@
-from typing import Protocol
+from collections.abc import Sequence
+from typing import Protocol, TYPE_CHECKING
 
 from src.domain.models import (
     ModelRequest,
     ModelResponse,
+    ConversationMessage,
 )
 from src.domain.context import ContextBudget
 from src.observability_hub.exports import ObservabilityHubExports
-from src.model_provider.litellm.litellm_adapter import LiteLLMAdapter, LiteLLMRawResponse
+
+if TYPE_CHECKING:
+    pass
 
 class RawModelProviderClient(Protocol):
     """
@@ -18,15 +22,14 @@ class RawModelProviderClient(Protocol):
     
     # T4 扩展：支持观测与协议转换器的注入
     _observability: ObservabilityHubExports
-    _adapter: LiteLLMAdapter | None = None
 
     def set_observability(self, observability: ObservabilityHubExports) -> None:
         self._observability = observability
 
-    def set_adapter(self, adapter: LiteLLMAdapter | None) -> None:
-        self._adapter = adapter
+    def set_adapter(self, adapter: object | None) -> None:
+        raise NotImplementedError
 
-    def completion(self, request: ModelRequest) -> LiteLLMRawResponse:
+    def completion(self, request: ModelRequest) -> object:
         raise NotImplementedError
 
 
@@ -42,4 +45,11 @@ class ModelProvider(Protocol):
         ...
 
     def completion(self, request: ModelRequest) -> ModelResponse:
+        ...
+
+    def estimate_messages_token_count(
+        self,
+        model_name: str,
+        messages: Sequence[ConversationMessage],
+    ) -> int:
         ...

@@ -1,4 +1,6 @@
+from collections.abc import Sequence
 from typing import Annotated, override
+from src.model_provider.litellm.litellm_adapter import LiteLLMRawResponse
 
 from pydantic import Field
 
@@ -6,6 +8,7 @@ from src.domain.context import ContextBudget
 from src.domain.models import (
     ModelRequest,
     ModelResponse,
+    ConversationMessage,
 )
 from src.model_provider.contracts import RawModelProviderClient, ModelProvider
 from src.model_provider.litellm.litellm_adapter import (
@@ -16,7 +19,6 @@ from src.model_provider.core.output_parser import (
 )
 
 from src.model_provider.core.input_normalizer import (
-    build_context_budget,
     build_user_message,
 )
 from src.observability_hub.exports import ObservabilityHubExports
@@ -58,7 +60,16 @@ class LiteLLMModelProvider(ModelProvider):
         """获取指定模型的上下文预算配置，若未显式配置则返回默认值"""
         client = self._clients.get(model_name)
         max_context_tokens = getattr(client, "max_tokens", None) if client else None
-        return build_context_budget(model_name, max_context_tokens=max_context_tokens)
+        return self._adapter.build_context_budget(model_name, max_context_tokens=max_context_tokens)
+
+    @override
+    def estimate_messages_token_count(
+        self,
+        model_name: str,
+        messages: Sequence[ConversationMessage],
+    ) -> int:
+        """估算消息 Token 数"""
+        return self._adapter.estimate_messages_token_count(model_name, messages)
 
     @override
     def completion(
@@ -92,8 +103,13 @@ class LiteLLMModelProvider(ModelProvider):
                     },
                     "DEBUG",
                 )
+                # 1. 发起调用
                 raw = client.completion(current_request)
                 assert current_request.model_name is not None, "Model name is required for explicit name matching"
+
+                # 2. 归一化响应
+                assert isinstance(raw, LiteLLMRawResponse), f"Expected LiteLLMRawResponse, got {type(raw)}"
+                
                 response = self._adapter.build_model_response(
                     raw,
                     request=current_request,
@@ -155,7 +171,11 @@ class LiteLLMModelProvider(ModelProvider):
                     )
                 ) from repair_error
             repair_prompt = repair_error.to_repair_prompt()
-            repair_message = build_user_message(current_request.model_name, repair_prompt)
+            repair_message = build_user_message(
+                current_request.model_name, 
+                repair_prompt,
+                token_estimator=self._adapter.estimate_messages_token_count,
+            )
             repair_block = ContextBlock.message_block(
                 block_id=f"repair_{trace_id}_{attempts}",
                 message=repair_message,

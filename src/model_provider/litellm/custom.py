@@ -45,6 +45,8 @@ class CustomModelProviderClient(RawModelProviderClient):
     """
     自定义模型供应商的具体客户端实现。
     """
+    _adapter: LiteLLMAdapter | None
+
     def __init__(
         self,
         *,
@@ -65,7 +67,7 @@ class CustomModelProviderClient(RawModelProviderClient):
         self._input_cost: float = input_cost
         self._output_cost: float = output_cost
         self._observability: ObservabilityHubExports = observability
-        self._adapter: LiteLLMAdapter | None = adapter
+        self._adapter = adapter
 
         # 动态注册模型到 litellm
         if self._model_name:
@@ -81,11 +83,13 @@ class CustomModelProviderClient(RawModelProviderClient):
             )
 
     @override
-    def set_observability(self, observability: ObservabilityHubExports) -> None:
-        self._observability = observability
-
-    @override
-    def set_adapter(self, adapter: LiteLLMAdapter | None) -> None:
+    def set_adapter(self, adapter: object | None) -> None:
+        if adapter is None:
+            self._adapter = None
+            return
+            
+        if not isinstance(adapter, LiteLLMAdapter):
+            raise TypeError(f"CustomModelProviderClient requires LiteLLMAdapter, got {type(adapter)}")
         self._adapter = adapter
 
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:

@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from src.domain.models import ModelRequest, ModelResponse
+from src.domain.models import ModelRequest, ModelResponse, ConversationMessage
 from src.domain.context import ContextBudget
 from src.model_provider.contracts import ModelProvider, RawModelProviderClient
 
@@ -44,3 +45,17 @@ class ModelProviderExports:
         @return: 模型响应结果。
         """
         return self.client.completion(request)
+
+    def estimate_messages_token_count(
+        self,
+        model_name: str,
+        messages: Sequence[ConversationMessage],
+    ) -> int:
+        """
+        估算消息 Token 数。
+        
+        @param model_name: 模型名称。
+        @param messages: 消息列表。
+        @return: Token 数。
+        """
+        return self.client.estimate_messages_token_count(model_name, messages)

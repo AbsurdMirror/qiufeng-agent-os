@@ -1,3 +1,5 @@
+from collections.abc import Mapping, Sequence
+import json
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from importlib.util import find_spec
@@ -5,12 +7,16 @@ from typing import cast
 from pydantic import BaseModel
 
 from src.model_provider.litellm.litellm_lib import litellm
+from src.domain.context import ContextBudget
 from src.domain.errors import ModelResponseRepairableError
 from src.domain.models import (
+    AssistantMessage,
     ConversationMessage,
     ModelRequest,
     ModelResponse,
     ModelUsage,
+    SystemMessage,
+    UserMessage,
 )
 from src.domain.capabilities import CapabilityDescription
 from src.model_provider.core.output_parser import (
@@ -21,7 +27,6 @@ from src.model_provider.core.output_parser import (
 from src.model_provider.core.input_normalizer import (
     build_assistant_message,
     compact_request_messages,
-    to_provider_message,
 )
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.types import Serializable
@@ -171,6 +176,7 @@ class LiteLLMAdapter:
                         model_name=model_name,
                         content=raw_assistant_content,
                         tool_calls=(),
+                        token_estimator=self.estimate_messages_token_count,
                     )
 
                     sanitized_repair_error = ToolCallValidationError(
@@ -201,6 +207,7 @@ class LiteLLMAdapter:
                 model_name=model_name,
                 content=content,
                 tool_calls=tool_calls,
+                token_estimator=self.estimate_messages_token_count,
             )
 
             if output_model is not None:
@@ -301,8 +308,38 @@ class LiteLLMAdapter:
         raise NotImplementedError(f"Unsupported response type: {type(response_raw)}")
 
     def to_litellm_message(self, message: ConversationMessage) -> dict[str, object]:
-        """将内部消息对象转换为 LiteLLM 兼容字典。"""
-        return to_provider_message(message)
+        """
+        将内部消息对象转换为 LiteLLM 兼容字典。
+        """
+        if isinstance(message, SystemMessage):
+            return {"role": message.role, "content": message.content}
+        if isinstance(message, UserMessage):
+            return {"role": message.role, "content": message.content}
+        if isinstance(message, AssistantMessage):
+            payload: dict[str, object] = {
+                "role": message.role,
+                "content": message.content or "",
+            }
+            if message.tool_calls:
+                payload["tool_calls"] = [
+                    {
+                        "id": tool_call.call_id,
+                        "type": "function",
+                        "function": {
+                            "name": tool_call.tool_name,
+                            "arguments": json.dumps(dict(tool_call.arguments), ensure_ascii=False),
+                        },
+                    }
+                    for tool_call in message.tool_calls
+                ]
+            return payload
+
+        return {
+            "role": message.role,
+            "content": message.content,
+            "tool_call_id": message.call_id,
+            "name": message.tool_name,
+        }
 
     def to_litellm_tool(self, tool: CapabilityDescription) -> dict[str, object]:
         capability_id = tool.capability_id
@@ -357,9 +394,67 @@ class LiteLLMAdapter:
             schema_name=None,
         )
 
+    def build_context_budget(
+        self,
+        model_name: str,
+        *,
+        max_context_tokens: int | None = None,
+        reserved_output_tokens: int = 4096,
+        trim_ratio: float = 0.75,
+    ) -> ContextBudget:
+        """
+        根据模型名称和配置构建上下文预算。
+        """
+        def _resolve_context_window() -> int:
+            if isinstance(max_context_tokens, int) and max_context_tokens > 0:
+                return max_context_tokens
+            try:
+                # 尝试从 litellm 获取物理窗口
+                entry = cast(object, litellm.model_cost.get(model_name)) # pyright: ignore[reportUnknownMemberType]
+                assert isinstance(entry, Mapping)
+
+                value = cast(Mapping[str, object], entry).get("max_tokens")
+                if isinstance(value, int) and value > 0:
+                    return value
+                return 128 * 1024  # 默认 128k
+            except Exception:
+                return 128 * 1024
+
+        max_input = int(_resolve_context_window() * trim_ratio)
+        max_input = max(0, max_input - reserved_output_tokens)
+
+        return ContextBudget(
+            max_input_tokens=max_input,
+            reserved_output_tokens=reserved_output_tokens,
+            trim_ratio=trim_ratio,
+        )
+
+    def estimate_messages_token_count(
+        self,
+        model_name: str,
+        messages: Sequence[ConversationMessage],
+    ) -> int:
+        """
+        使用 LiteLLM 统一估算消息 token。
+        """
+        if not messages:
+            return 0
+        return litellm.token_counter(  # pyright: ignore[reportUnknownMemberType]
+            model=model_name,
+            messages=[self.to_litellm_message(message) for message in messages],
+        )
+
     def build_provider_messages(self, request: ModelRequest) -> list[dict[str, object]]:
         """将新的 block 级请求压缩并展开为 provider 消息列表。"""
-        compacted_messages = compact_request_messages(request)
+        budget = self.build_context_budget(
+            request.model_name,
+            reserved_output_tokens=request.max_tokens,
+        )
+        compacted_messages = compact_request_messages(
+            request,
+            budget=budget,
+            token_estimator=self.estimate_messages_token_count,
+        )
         messages = [self.to_litellm_message(message) for message in compacted_messages]
         self._observability.record(
             request.trace_id,
