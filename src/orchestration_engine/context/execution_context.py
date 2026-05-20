@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from src.skill_hub.exports import SkillHubExports
 from src.channel_gateway.exports import ChannelGatewayExports
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest, CapabilityResult
@@ -120,6 +120,7 @@ class SessionExecutionContext:
         all_tools: bool = False,
         auto_call: bool = False,
         max_iterations: int = 100,
+        after_tool_call: Callable[[str, list[str] | None, bool, bool], tuple[str, list[str] | None, bool, bool]] | None = None,
     ) -> ModelExecutionOutput:
         iterations = 0
         current_prompt = prompt
@@ -127,7 +128,11 @@ class SessionExecutionContext:
 
         while iterations < max_iterations:
             if current_prompt:
-                current_user_message = build_user_message(model_name, current_prompt)
+                current_user_message = build_user_message(
+                    model_name, 
+                    current_prompt,
+                    token_estimator=self.model_router.estimate_messages_token_count,
+                )
                 current_user_message_block = ContextBlock.message_block(
                     block_id=f"auto_{self.runtime_context.trace_id}_{iterations}",
                     message=current_user_message,
@@ -207,6 +212,10 @@ class SessionExecutionContext:
                 "INFO"
             )
 
+            if after_tool_call:
+                model_name, ability_ids, all_tools, auto_call = after_tool_call(
+                    model_name, ability_ids, all_tools, auto_call
+                )
 
             current_prompt = ""
             iterations += 1
@@ -350,6 +359,7 @@ class SessionExecutionContext:
             error_message=error_message,
             requires_user_approval=is_ask_ticket,
             ticket_id=str(ticket) if ticket else None,
+            token_estimator=self.model_router.estimate_messages_token_count,
         )
         return ToolExecutionResult(
             is_ask_ticket=is_ask_ticket,
