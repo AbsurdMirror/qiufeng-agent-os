@@ -95,6 +95,7 @@ class AssistantMessage:
     content: str | None
     token_count: int
     tool_calls: tuple[ToolCallRequest, ...] = ()
+    reasoning_content: str | None = None
     role: Literal["assistant"] = field(init=False, default="assistant")
 
     def serialize(self) -> Serializable:
@@ -103,6 +104,7 @@ class AssistantMessage:
             "content": self.content,
             "token_count": self.token_count,
             "tool_calls": [tool_call.serialize() for tool_call in self.tool_calls],
+            "reasoning_content": self.reasoning_content,
         }
 
     @property
@@ -214,6 +216,7 @@ def deserialize_message(data: Serializable) -> ConversationMessage:
             content=cast(str | None, data.get("content")),
             token_count=cast(int, data.get("token_count")),
             tool_calls=tuple(ToolCallRequest.deserialize(raw) for raw in raw_tool_calls),
+            reasoning_content=cast(str | None, data.get("reasoning_content")),
         )
     if message_type == "tool":
         return ToolResultMessage(
