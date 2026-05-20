@@ -31,6 +31,7 @@ class RuntimeOptions:
     host: str
     port: int
     route: str
+    provider: str
     model_type: str
     model_name: str | None
     api_key: str | None
@@ -49,11 +50,17 @@ def _build_startup_parser(*, add_help: bool) -> argparse.ArgumentParser:
         help="运行模式：默认使用本地 HTTP 调试模式。",
     )
     _ = parser.add_argument("--host", default="127.0.0.1", help="HTTP 模式监听地址。")
-    _ = parser.add_argument("--port", type=int, default=18080, help="HTTP 模式监听端口。")
+    _ = parser.add_argument("--port", type=int, default=28088, help="HTTP 模式监听端口。")
     _ = parser.add_argument("--route", default="/send", help="HTTP 模式消息发送路由。")
     _ = parser.add_argument("--console-log", action="store_true", help="是否在控制台打印实时日志")
     
     # 模型相关参数
+    _ = parser.add_argument(
+        "--provider",
+        choices=("litellm", "openai_sdk"),
+        default="litellm",
+        help="提供商类型：litellm 或 openai_sdk。",
+    )
     _ = parser.add_argument(
         "--model-type",
         choices=("minimax", "custom"),
@@ -74,8 +81,9 @@ def _parse_runtime_options(argv: list[str]) -> RuntimeOptions:
     args, _unknown = parser.parse_known_args(argv)
     mode = getattr(args, "mode", "http")
     host = getattr(args, "host", "127.0.0.1")
-    port = getattr(args, "port", 18080)
+    port = getattr(args, "port", 28088)
     route = getattr(args, "route", "/send")
+    provider = getattr(args, "provider", "litellm")
     model_type = getattr(args, "model_type", "minimax")
     model_name = getattr(args, "model_name", None)
     api_key = getattr(args, "api_key", None)
@@ -87,6 +95,7 @@ def _parse_runtime_options(argv: list[str]) -> RuntimeOptions:
         host=host,
         port=port,
         route=route,
+        provider=provider,
         model_type=model_type,
         model_name=model_name,
         api_key=api_key,
@@ -384,25 +393,44 @@ runtime_options = _parse_runtime_options(sys.argv[1:])
 channel_cfg = _build_channel_config(base_dir=base_dir, runtime_options=runtime_options)
 
 # 2. 模型配置初始化
-if runtime_options.model_type == "minimax":
-    model_name = runtime_options.model_name or "minimax/MiniMax-M2.7"
-    api_key = runtime_options.api_key or _read_secret_file(base_dir / "minimax_api_key", "minimax_api_key")
-    base_url = runtime_options.base_url or "https://api.minimaxi.com/v1"
-    model_cfg = Config.model.MiniMax(
+if runtime_options.provider == "litellm":
+    if runtime_options.model_type == "minimax":
+        model_name = runtime_options.model_name or "minimax/MiniMax-M2.7"
+        api_key = runtime_options.api_key or _read_secret_file(base_dir / "minimax_api_key", "minimax_api_key")
+        base_url = runtime_options.base_url or "https://api.minimax.chat/v1"
+        client_cfg = Config.model.litellm.MiniMax(
+            model_name=model_name,
+            api_key=api_key,
+            base_url=base_url,
+        )
+    else:
+        model_name = runtime_options.model_name or "deepseek/deepseek-chat"
+        api_key = runtime_options.api_key or _read_secret_file(base_dir / "deepseek_api_key", "deepseek_api_key")
+        base_url = runtime_options.base_url or "https://api.deepseek.com"
+        client_cfg = Config.model.litellm.Custom(
+            model_name=model_name,
+            api_key=api_key,
+            base_url=base_url,
+            max_tokens=runtime_options.max_tokens,
+        )
+    model_provider_cfg = Config.model.LitellmProvider(clients=[client_cfg])
+else:  # openai_sdk
+    if runtime_options.model_type == "minimax":
+        model_name = runtime_options.model_name or "minimax/MiniMax-M2.7"
+        api_key = runtime_options.api_key or _read_secret_file(base_dir / "minimax_api_key", "minimax_api_key")
+        base_url = runtime_options.base_url or "https://api.minimax.chat/v1"
+    else:
+        model_name = runtime_options.model_name or "deepseek-v4-flash"
+        api_key = runtime_options.api_key or _read_secret_file(base_dir / "deepseek_api_key", "deepseek_api_key")
+        base_url = runtime_options.base_url or "https://api.deepseek.com/v1"
+
+    client_cfg = Config.model.openai_sdk.Client(
         model_name=model_name,
         api_key=api_key,
         base_url=base_url,
+        max_context_tokens=runtime_options.max_tokens,
     )
-else:
-    model_name = runtime_options.model_name or "transtreams-default"
-    api_key = runtime_options.api_key or "sk-transtreams-internal"
-    base_url = runtime_options.base_url or "http://172.20.8.22:8000/v1"
-    model_cfg = Config.model.Custom(
-        model_name=model_name,
-        api_key=api_key,
-        base_url=base_url,
-        max_tokens=runtime_options.max_tokens,
-    )
+    model_provider_cfg = Config.model.OpenaiSdkProvider(clients=[client_cfg])
 
 # 3. 记忆与观测配置
 memory_cfg = Config.memory.Memory(
@@ -416,7 +444,7 @@ log_cfg = Config.observability.Jsonl(
 # 4. 组装总配置并创建 QFAOS 实例
 config = Config.QFAConfig(
     channel=channel_cfg,
-    models=[model_cfg],
+    model=model_provider_cfg,
     memory=memory_cfg,
     observability=log_cfg,
     tools=Config.tools.Pytool(enable=True)
@@ -807,7 +835,7 @@ async def _run_orchestration(event: ExecutionEvent, session_ctx: SessionExecutio
     # --- 3. AI 模式 (利用 auto_call 简化 ReAct) ---
     try:
         model_output = await session_ctx.model_ask(
-            model_name=model_cfg.model_name,
+            model_name=model_name,
             prompt=user_input,
             all_tools=True,
             auto_call=True

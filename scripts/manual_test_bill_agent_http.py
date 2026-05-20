@@ -10,7 +10,7 @@ import httpx
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="手动测试 bill_management_agent 的 HTTP 模式")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP 服务地址")
-    parser.add_argument("--port", type=int, default=18080, help="HTTP 服务端口")
+    parser.add_argument("--port", type=int, default=28088, help="HTTP 服务端口")
     parser.add_argument("--route", default="/send", help="HTTP 服务路由")
     parser.add_argument("--user-id", default="manual-http-user", help="默认 user_id")
     parser.add_argument("--session-id", default="manual-http-session", help="默认 session_id")
