@@ -50,6 +50,26 @@ class OpenAIAdapter:
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
         self._observability.record(trace_id, event, payload, level)
 
+    def _read_message_extra_str(self, message_obj: object, field_name: str) -> str | None:
+        direct_value = getattr(message_obj, field_name, None)
+        if isinstance(direct_value, str):
+            return direct_value
+
+        model_extra = getattr(message_obj, "model_extra", None)
+        if isinstance(model_extra, dict):
+            typed_model_extra = cast(dict[str, object], model_extra)
+            extra_value = typed_model_extra.get(field_name)
+            if isinstance(extra_value, str):
+                return extra_value
+
+        if isinstance(message_obj, BaseModel):
+            dumped_message = cast(dict[str, object], message_obj.model_dump(mode="python", exclude_none=False))
+            dump_value = dumped_message.get(field_name)
+            if isinstance(dump_value, str):
+                return dump_value
+
+        return None
+
     def to_openai_payload(self, request: ModelRequest) -> dict[str, object]:
         """将 ModelRequest 转换为 OpenAI SDK 兼容的 payload 字典。"""
         messages = self.build_provider_messages(request)
@@ -118,6 +138,7 @@ class OpenAIAdapter:
         model_name = response_raw.model
         finish_reason = first_choice.finish_reason
         content = message_obj.content
+        reasoning_content = self._read_message_extra_str(message_obj, "reasoning_content")
         
         # 归一化 usage
         usage = None
@@ -170,6 +191,7 @@ class OpenAIAdapter:
             model_name=model_name,
             content=content,
             tool_calls=tool_calls,
+            reasoning_content=reasoning_content,
             token_estimator=self.estimate_messages_token_count,
         )
 
@@ -288,11 +310,13 @@ class OpenAIAdapter:
                 total += len(encoding.encode(msg.role))
                 if msg.content:
                     total += len(encoding.encode(msg.content))
-                # 如果是 Assistant 且有 Tool Calls
-                if isinstance(msg, AssistantMessage) and msg.tool_calls:
-                    for tc in msg.tool_calls:
-                        total += len(encoding.encode(tc.tool_name))
-                        total += len(encoding.encode(json.dumps(dict(tc.arguments))))
+                if isinstance(msg, AssistantMessage):
+                    if msg.reasoning_content:
+                        total += len(encoding.encode(msg.reasoning_content))
+                    if msg.tool_calls:
+                        for tc in msg.tool_calls:
+                            total += len(encoding.encode(tc.tool_name))
+                            total += len(encoding.encode(json.dumps(dict(tc.arguments))))
             return total
         except Exception:
             # 极简回退：按字符数估算 (约 4 字符 1 token)
@@ -301,6 +325,8 @@ class OpenAIAdapter:
                 total_chars += len(msg.role)
                 if msg.content:
                     total_chars += len(msg.content)
+                if isinstance(msg, AssistantMessage) and msg.reasoning_content:
+                    total_chars += len(msg.reasoning_content)
             return total_chars // 4
 
     def build_provider_messages(
@@ -334,6 +360,8 @@ class OpenAIAdapter:
                 "role": message.role,
                 "content": message.content or "",
             }
+            if message.reasoning_content:
+                payload["reasoning_content"] = message.reasoning_content
             if message.tool_calls:
                 payload["tool_calls"] = [
                     {

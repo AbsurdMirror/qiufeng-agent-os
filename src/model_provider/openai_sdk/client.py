@@ -59,6 +59,8 @@ class OpenAIModelClient(RawModelProviderClient):
             raise TypeError("OpenAIModelClient requires an OpenAIAdapter")
             
         # 获取消息列表
+        # DeepSeek 等 OpenAI 兼容模型会在 assistant 历史消息中要求保留
+        # provider 扩展字段（如 reasoning_content），因此这里使用宽类型透传。
         messages = self._adapter.build_provider_messages(request)
         
         # 处理工具
@@ -79,13 +81,41 @@ class OpenAIModelClient(RawModelProviderClient):
             }
 
         # 显式传递参数，避免使用 **payload 导致类型丢失
+        model =request.model_name
+        messages =messages
+        temperature =request.generation_config.temperature if request.generation_config else None
+        top_p =request.generation_config.top_p if request.generation_config else None
+        max_tokens =request.generation_config.max_tokens if request.generation_config else None
+        tools =tools
+        response_format =response_format
+
+        self._observability.record(
+            trace_id=request.trace_id,
+            event_name="model.openai.sdk.completions.input",
+            data={
+                "model": model,
+                "messages": messages,
+                "temperature": temperature,
+                "top_p": top_p,
+                "max_tokens": max_tokens,
+                "tools": tools,
+                "response_format": response_format,
+            }
+        )
         response = self._client.chat.completions.create(
-            model=request.model_name,
+            model=model,
             messages=messages,  # pyright: ignore[reportArgumentType]
-            temperature=request.generation_config.temperature if request.generation_config else None,
-            top_p=request.generation_config.top_p if request.generation_config else None,
-            max_tokens=request.generation_config.max_tokens if request.generation_config else None,
+            temperature=temperature,
+            top_p=top_p,
+            max_tokens=max_tokens,
             tools=tools,  # pyright: ignore[reportArgumentType]
             response_format=response_format,  # pyright: ignore[reportArgumentType]
+        )
+        self._observability.record(
+            trace_id=request.trace_id,
+            event_name="model.openai.sdk.completions.ouput",
+            data={
+                "response": response,
+            }
         )
         return response

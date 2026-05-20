@@ -51,12 +51,18 @@ def build_assistant_message(
     model_name: str,
     content: str | None,
     tool_calls: tuple[ToolCallRequest, ...] = (),
+    reasoning_content: str | None = None,
     token_estimator: Callable[[str, Sequence[ConversationMessage]], int] | None = None,
 ) -> AssistantMessage:
     """
     构造助手消息，并在创建时直接写入 token_count。
     """
-    provisional = AssistantMessage(content=content, tool_calls=tool_calls, token_count=0)
+    provisional = AssistantMessage(
+        content=content,
+        tool_calls=tool_calls,
+        reasoning_content=reasoning_content,
+        token_count=0,
+    )
     token_count = 0
     if token_estimator is not None:
         token_count = token_estimator(model_name, (provisional,))
@@ -64,6 +70,7 @@ def build_assistant_message(
     return AssistantMessage(
         content=content,
         tool_calls=tool_calls,
+        reasoning_content=reasoning_content,
         token_count=token_count,
     )
 
