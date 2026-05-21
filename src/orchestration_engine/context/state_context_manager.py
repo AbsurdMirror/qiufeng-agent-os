@@ -83,7 +83,8 @@ class StateContextManager:
             load_context_token_count=resolved_load_context_token_count,
             event=event,
             memory=memory_snapshot,
-            state=persisted_state
+            state=persisted_state,
+            model_configs=copy.deepcopy(self._model_provider.get_default_model_configs()),
         )
         
         # 存入缓存。这里必须使用 (logic_id, session_id) 作为联合主键。

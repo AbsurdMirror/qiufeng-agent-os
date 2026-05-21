@@ -1,9 +1,11 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from pydantic import BaseModel
+
 from src.domain.models import ModelRequest, ModelResponse, ConversationMessage
-from src.domain.context import ContextBudget
 from src.model_provider.contracts import ModelProvider, RawModelProviderClient
+from src.qfaos.config.model import ModelConfig
 
 
 @dataclass(frozen=True)
@@ -28,23 +30,14 @@ class ModelProviderExports:
         """
         return self.client.add_client(model_name, client)
 
-    def get_context_budget(self, model_name: str) -> ContextBudget:
-        """
-        获取指定模型的上下文预算。
-        
-        @param model_name: 模型名称。
-        @return: 上下文预算对象。
-        """
-        return self.client.get_context_budget(model_name)
-
-    def invoke_sync(self, request: ModelRequest) -> ModelResponse:
+    def invoke_sync(self, request: ModelRequest, config: ModelConfig) -> ModelResponse:
         """
         通过客户端发起同步推理请求。
         
         @param request: 模型请求参数。
         @return: 模型响应结果。
         """
-        return self.client.completion(request)
+        return self.client.completion(request, config)
 
     def estimate_messages_token_count(
         self,
@@ -59,3 +52,20 @@ class ModelProviderExports:
         @return: Token 数。
         """
         return self.client.estimate_messages_token_count(model_name, messages)
+
+    def get_model_config_type(self, model_name: str) -> type[BaseModel] | None:
+        """
+        获取指定模型对应的配置类型。
+        
+        @param model_name: 模型名称。
+        @return: 配置类型；找不到则返回 None。
+        """
+        return self.client.get_model_config_type(model_name)
+
+    def get_default_model_configs(self) -> dict[str, ModelConfig]:
+        """
+        获取所有模型的默认配置快照。
+        
+        @return: 以 model_name 为键的默认配置映射。
+        """
+        return self.client.get_default_model_configs()

@@ -1,14 +1,16 @@
 from collections.abc import Sequence
 from typing import Annotated, override
+
 from src.model_provider.litellm.litellm_adapter import LiteLLMRawResponse
 
 from pydantic import Field
+from pydantic import BaseModel
 
-from src.domain.context import ContextBudget
 from src.domain.models import (
     ModelRequest,
     ModelResponse,
     ConversationMessage,
+    AssistantMessage,
 )
 from src.model_provider.contracts import RawModelProviderClient, ModelProvider
 from src.model_provider.litellm.litellm_adapter import (
@@ -24,6 +26,7 @@ from src.model_provider.core.input_normalizer import (
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.errors import format_user_facing_error
 from src.domain.context import ContextBlock
+from src.qfaos.config.model import ModelConfig
 
 class LiteLLMModelProvider(ModelProvider):
     """
@@ -31,12 +34,18 @@ class LiteLLMModelProvider(ModelProvider):
     实现 T4 阶段的 MP-P0-01 (名称匹配)
     它就像个智能电话分机：接到请求后，根据名字呼叫确切的大模型实例。
     """
-    def __init__(self, clients: dict[str, RawModelProviderClient], observability: ObservabilityHubExports):
+    def __init__(
+        self,
+        clients: dict[str, RawModelProviderClient],
+        client_configs: dict[str, ModelConfig],
+        observability: ObservabilityHubExports,
+    ):
         """
         :param clients: A dictionary mapping model names or logical tags to specific client implementations.
         :param observability: 可选的监控模块导出对象。
         """
         self._clients: dict[str, RawModelProviderClient] = clients
+        self._client_configs: dict[str, ModelConfig] = client_configs
         self._observability: ObservabilityHubExports = observability
         self._parser: ModelOutputParser = ModelOutputParser(observability=observability)
         self._adapter: LiteLLMAdapter = LiteLLMAdapter(observability=observability, parser=self._parser)
@@ -56,13 +65,6 @@ class LiteLLMModelProvider(ModelProvider):
         self._clients[model_name] = client
 
     @override
-    def get_context_budget(self, model_name: str) -> ContextBudget:
-        """获取指定模型的上下文预算配置，若未显式配置则返回默认值"""
-        client = self._clients.get(model_name)
-        max_context_tokens = getattr(client, "max_tokens", None) if client else None
-        return self._adapter.build_context_budget(model_name, max_context_tokens=max_context_tokens)
-
-    @override
     def estimate_messages_token_count(
         self,
         model_name: str,
@@ -72,9 +74,23 @@ class LiteLLMModelProvider(ModelProvider):
         return self._adapter.estimate_messages_token_count(model_name, messages)
 
     @override
+    def get_model_config_type(self, model_name: str) -> type[BaseModel] | None:
+        """返回指定模型对应的配置类型。"""
+        client = self._clients.get(model_name)
+        if not client:
+            return None
+        return client.get_config_type()
+
+    @override
+    def get_default_model_configs(self) -> dict[str, ModelConfig]:
+        """返回各模型的默认配置快照。"""
+        return {model_name: config.model_copy(deep=True) for model_name, config in self._client_configs.items()}
+
+    @override
     def completion(
         self,
         request: Annotated[ModelRequest, Field(description="模型补全请求对象")],
+        config: Annotated[ModelConfig, Field(description="模型配置对象")],
     ) -> Annotated[ModelResponse, Field(description="模型补全响应对象")]:
         """
         MP-P0-01: 显式名称匹配 (Explicit Name Matching)
@@ -87,11 +103,10 @@ class LiteLLMModelProvider(ModelProvider):
 
         trace_id = request.trace_id
 
-        max_retries = request.max_retries
-        output_model = request.output_model
+        max_retries = config.max_retries
+        
         current_request = request
         attempts = 0
-        provider_id = client.provider_id
         while True:
             try:
                 self._observability.record(
@@ -104,7 +119,7 @@ class LiteLLMModelProvider(ModelProvider):
                     "DEBUG",
                 )
                 # 1. 发起调用
-                raw = client.completion(current_request)
+                raw = client.completion(current_request, config)
                 assert current_request.model_name is not None, "Model name is required for explicit name matching"
 
                 # 2. 归一化响应
@@ -113,9 +128,8 @@ class LiteLLMModelProvider(ModelProvider):
                 response = self._adapter.build_model_response(
                     raw,
                     request=current_request,
-                    output_model=output_model,
+                    output_model=current_request.output_model,
                     fallback_model_name=current_request.model_name,
-                    provider_id=provider_id,
                     capture_repair_error=True,
                 )
                 if isinstance(response, tuple):
@@ -143,23 +157,16 @@ class LiteLLMModelProvider(ModelProvider):
                 return response
 
             if attempts >= max_retries:
-                exhausted_raw = dict(response.raw_response)
-                exhausted_raw["reason"] = "model_response_parse_failed"
-                current_message = exhausted_raw.get("message")
-                if isinstance(current_message, str):
-                    exhausted_raw["message"] = f"{current_message}\nresponse parsing failed after retries"
-                exhausted_raw["retry_count"] = attempts
                 return ModelResponse(
                     model_name=response.model_name,
                     success=False,
-                    assistant_message=response.assistant_message,
-                    finish_reason="error",
-                    provider_id=response.provider_id,
+                    content=response.content,
+                    tool_calls=response.tool_calls,
+                    reasoning_content=response.reasoning_content,
                     usage=response.usage,
                     parsed_output=response.parsed_output,
                     error_code=response.error_code,
                     error_message=response.error_message,
-                    raw_response=exhausted_raw,
                 )
 
             attempts += 1
@@ -181,11 +188,19 @@ class LiteLLMModelProvider(ModelProvider):
                 message=repair_message,
             )
             new_blocks: list[ContextBlock] = []
-            if response.assistant_message is not None:
+            
+            # 由于 ModelResponse 不再包含 assistant_message，我们需要从 content/tool_calls 重建它用于重试上下文
+            if response.content or response.tool_calls:
+                assistant_message = AssistantMessage(
+                    content=response.content,
+                    tool_calls=response.tool_calls,
+                    reasoning_content=response.reasoning_content,
+                    token_count=0, # 重试时暂时不计入 token 统计，或者由 adapter 重新估算
+                )
                 new_blocks.append(
                     ContextBlock.message_block(
                         block_id=f"failed_assistant_{trace_id}_{attempts}",
-                        message=response.assistant_message,
+                        message=assistant_message,
                     )
                 )
             new_blocks.append(repair_block)
@@ -195,5 +210,5 @@ class LiteLLMModelProvider(ModelProvider):
                 system_parts=current_request.system_parts,
                 context_blocks=current_request.context_blocks + tuple(new_blocks),
                 tools=current_request.tools,
-                generation_config=current_request.generation_config,
+                output_model=current_request.output_model,
             )

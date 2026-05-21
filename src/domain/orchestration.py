@@ -1,9 +1,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-import src.qfaos.config as Config
+from typing import TypeAlias
 
+import src.qfaos.config as Config
 from src.domain.events import UniversalEvent
-from src.domain.models import AssistantMessage, ModelResponse, ToolCallRequest, ToolResultMessage
+from src.domain.models import ModelResponse, ToolCallRequest, ToolResultMessage
 from src.domain.types import Serializable
 
 
@@ -72,39 +73,7 @@ class ExecutionEvent:
             "payload": self.payload,
         }
 
-@dataclass(frozen=True)
-class ModelExecutionOutput:
-    """模型调用的结构化输出。"""
-
-    model_response: ModelResponse
-    assistant_message: AssistantMessage | None
-    tool_calls: tuple[ToolCallRequest, ...]
-
-    @property
-    def is_pytool_call(self) -> bool:
-        return bool(self.tool_calls)
-
-    @property
-    def tool_call(self) -> ToolCallRequest | None:
-        return self.tool_calls[0] if self.tool_calls else None
-
-    @property
-    def has_answer_content(self) -> bool:
-        return bool(self.response_text)
-
-    @property
-    def is_answer(self) -> bool:
-        return self.has_answer_content
-
-    @property
-    def response(self) -> str | None:
-        return self.response_text
-
-    @property
-    def response_text(self) -> str | None:
-        if self.assistant_message is not None:
-            return self.assistant_message.content
-        return None
+ModelExecutionOutput: TypeAlias = ModelResponse
 
 
 @dataclass(frozen=True)

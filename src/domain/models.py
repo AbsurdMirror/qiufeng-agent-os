@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Literal, Protocol, TypeAlias, cast
 
 from pydantic import BaseModel
@@ -235,17 +235,6 @@ def deserialize_message(data: Serializable) -> ConversationMessage:
 
 
 @dataclass(frozen=True)
-class ModelGenerationConfig:
-    """模型低频生成参数的统一封装。"""
-
-    temperature: float = 0.0
-    top_p: float = 1.0
-    max_tokens: int = 4096
-    output_model: type[BaseModel] | None = None
-    max_retries: int = 3
-
-
-@dataclass(frozen=True, init=False)
 class ModelRequest:
     """模型推理请求。
 
@@ -261,59 +250,8 @@ class ModelRequest:
     model_name: str
     system_parts: tuple[SystemPromptPartLike, ...]
     context_blocks: tuple[ContextBlockLike, ...]
-    tools: tuple[CapabilityDescription, ...]
-    generation_config: ModelGenerationConfig
-
-    def __init__(
-        self,
-        *,
-        trace_id: str,
-        model_name: str,
-        system_parts: tuple[SystemPromptPartLike, ...],
-        context_blocks: tuple[ContextBlockLike, ...],
-        tools: tuple[CapabilityDescription, ...] = (),
-        generation_config: ModelGenerationConfig | None = None,
-        temperature: float | None = None,
-        top_p: float | None = None,
-        max_tokens: int | None = None,
-        output_model: type[BaseModel] | None = None,
-        max_retries: int | None = None,
-    ) -> None:
-        resolved_generation_config = generation_config or ModelGenerationConfig()
-        resolved_generation_config = replace(
-            resolved_generation_config,
-            temperature=temperature if temperature is not None else resolved_generation_config.temperature,
-            top_p=top_p if top_p is not None else resolved_generation_config.top_p,
-            max_tokens=max_tokens if max_tokens is not None else resolved_generation_config.max_tokens,
-            output_model=output_model if output_model is not None else resolved_generation_config.output_model,
-            max_retries=max_retries if max_retries is not None else resolved_generation_config.max_retries,
-        )
-        object.__setattr__(self, "trace_id", trace_id)
-        object.__setattr__(self, "model_name", model_name)
-        object.__setattr__(self, "system_parts", system_parts)
-        object.__setattr__(self, "context_blocks", context_blocks)
-        object.__setattr__(self, "tools", tools)
-        object.__setattr__(self, "generation_config", resolved_generation_config)
-
-    @property
-    def temperature(self) -> float:
-        return self.generation_config.temperature
-
-    @property
-    def top_p(self) -> float:
-        return self.generation_config.top_p
-
-    @property
-    def max_tokens(self) -> int:
-        return self.generation_config.max_tokens
-
-    @property
-    def output_model(self) -> type[BaseModel] | None:
-        return self.generation_config.output_model
-
-    @property
-    def max_retries(self) -> int:
-        return self.generation_config.max_retries
+    tools: tuple[CapabilityDescription, ...] = ()
+    output_model: type[BaseModel] | None = None
 
 
 @dataclass(frozen=True)
@@ -337,26 +275,42 @@ class ModelResponse:
     """模型推理结果。
 
     新语义约束：
-    - `assistant_message` 是模型输出的唯一真源。
-    - 文本回答从 `assistant_message.content` 读取。
-    - 工具调用从 `assistant_message.tool_calls` 读取。
-    - `error_code` / `error_message` 专门表达失败原因，不再复用 `repair_reason`。
+    - `content` 是模型输出的正文文本。
+    - `tool_calls` 是模型发起的工具调用。
+    - `reasoning_content` 是模型的推理过程文本（如果支持）。
+    - `error_code` / `error_message` 专门表达失败原因。
     """
 
     model_name: str
     success: bool
-    assistant_message: AssistantMessage | None = None
-    finish_reason: str | None = None
-    provider_id: str | None = None
+    content: str | None = None
+    tool_calls: tuple[ToolCallRequest, ...] = ()
+    reasoning_content: str | None = None
     usage: ModelUsage | None = None
     parsed_output: object | None = None
     error_code: str | None = None
     error_message: str | None = None
-    raw_response: dict[str, object] = field(default_factory=dict)
 
     @property
-    def tool_calls(self) -> tuple[ToolCallRequest, ...]:
-        """返回助手消息中的全部工具调用。"""
-        if self.assistant_message is None:
-            return ()
-        return self.assistant_message.tool_calls
+    def is_pytool_call(self) -> bool:
+        return bool(self.tool_calls)
+
+    @property
+    def tool_call(self) -> ToolCallRequest | None:
+        return self.tool_calls[0] if self.tool_calls else None
+
+    @property
+    def has_answer_content(self) -> bool:
+        return bool(self.content)
+
+    @property
+    def is_answer(self) -> bool:
+        return self.has_answer_content
+
+    @property
+    def response(self) -> str | None:
+        return self.content
+
+    @property
+    def response_text(self) -> str | None:
+        return self.content

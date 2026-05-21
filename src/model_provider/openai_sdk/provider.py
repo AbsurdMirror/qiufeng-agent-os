@@ -1,13 +1,16 @@
 from collections.abc import Sequence
 from typing import Annotated, override
+
 from pydantic import Field
+from pydantic import BaseModel
 from openai.types.chat import ChatCompletion
 
-from src.domain.context import ContextBudget, ContextBlock
+from src.domain.context import ContextBlock
 from src.domain.models import (
     ModelRequest,
     ModelResponse,
     ConversationMessage,
+    AssistantMessage,
 )
 from src.model_provider.contracts import ModelProvider, RawModelProviderClient
 from src.model_provider.openai_sdk.client import OpenAIModelClient
@@ -18,14 +21,21 @@ from src.model_provider.core.input_normalizer import (
 )
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.errors import format_user_facing_error
+from src.qfaos.config.model import ModelConfig
 
 class OpenaiSDKModelProvider(ModelProvider):
     """
     基于 OpenAI 官方 SDK 的模型提供商实现。
     与 LiteLLMModelProvider 并列，直接与 OpenAI 接口交互。
     """
-    def __init__(self, clients: dict[str, OpenAIModelClient], observability: ObservabilityHubExports):
+    def __init__(
+        self,
+        clients: dict[str, OpenAIModelClient],
+        client_configs: dict[str, ModelConfig],
+        observability: ObservabilityHubExports,
+    ):
         self._clients: dict[str, OpenAIModelClient] = clients
+        self._client_configs: dict[str, ModelConfig] = client_configs
         self._observability: ObservabilityHubExports = observability
         self._parser: ModelOutputParser = ModelOutputParser(observability=observability)
         self._adapter: OpenAIAdapter = OpenAIAdapter(observability=observability, parser=self._parser)
@@ -47,20 +57,6 @@ class OpenaiSDKModelProvider(ModelProvider):
         self._clients[model_name] = client
 
     @override
-    def get_context_budget(self, model_name: str) -> ContextBudget:
-        """获取指定模型的上下文预算配置。"""
-        client = self._clients.get(model_name)
-        if not client:
-            return self._adapter.build_context_budget(model_name)
-            
-        return self._adapter.build_context_budget(
-            model_name,
-            max_context_tokens=client.max_context_tokens,
-            reserved_output_tokens=client.reserved_output_tokens,
-            trim_ratio=client.trim_ratio,
-        )
-
-    @override
     def estimate_messages_token_count(
         self,
         model_name: str,
@@ -70,9 +66,23 @@ class OpenaiSDKModelProvider(ModelProvider):
         return self._adapter.estimate_messages_token_count(model_name, messages)
 
     @override
+    def get_model_config_type(self, model_name: str) -> type[BaseModel] | None:
+        """返回指定模型对应的配置类型。"""
+        client = self._clients.get(model_name)
+        if not client:
+            return None
+        return client.get_config_type()
+
+    @override
+    def get_default_model_configs(self) -> dict[str, ModelConfig]:
+        """返回各模型的默认配置快照。"""
+        return {model_name: config.model_copy(deep=True) for model_name, config in self._client_configs.items()}
+
+    @override
     def completion(
         self,
         request: Annotated[ModelRequest, Field(description="模型补全请求对象")],
+        config: Annotated[ModelConfig, Field(description="模型配置对象")],
     ) -> Annotated[ModelResponse, Field(description="模型补全响应对象")]:
         """
         核心补全逻辑，包含重试与修复机制。
@@ -82,12 +92,11 @@ class OpenaiSDKModelProvider(ModelProvider):
             raise ValueError(f"No OpenAI SDK client found for '{request.model_name}'")
 
         trace_id = request.trace_id
-        max_retries = request.max_retries
-        output_model = request.output_model
+        
+        max_retries = config.max_retries
+        
         current_request = request
         attempts = 0
-        provider_id = client.provider_id
-
         while True:
             try:
                 self._observability.record(
@@ -101,7 +110,7 @@ class OpenaiSDKModelProvider(ModelProvider):
                 )
                 
                 # 1. 发起请求
-                raw = client.completion(current_request)
+                raw = client.completion(current_request, config)
                 
                 # 2. 归一化响应
                 # 注意：raw 在这里是 ChatCompletion 对象
@@ -110,9 +119,8 @@ class OpenaiSDKModelProvider(ModelProvider):
                 response_data = self._adapter.build_model_response(
                     raw,
                     request=current_request,
-                    output_model=output_model,
+                    output_model=current_request.output_model,
                     fallback_model_name=current_request.model_name,
-                    provider_id=provider_id,
                     capture_repair_error=True,
                 )
                 
@@ -164,11 +172,18 @@ class OpenaiSDKModelProvider(ModelProvider):
             )
             
             new_blocks: list[ContextBlock] = []
-            if response.assistant_message is not None:
+            # 重建 AssistantMessage 用于重试上下文
+            if response.content or response.tool_calls:
+                assistant_message = AssistantMessage(
+                    content=response.content,
+                    tool_calls=response.tool_calls,
+                    reasoning_content=response.reasoning_content,
+                    token_count=0,
+                )
                 new_blocks.append(
                     ContextBlock.message_block(
                         block_id=f"failed_assistant_{trace_id}_{attempts}",
-                        message=response.assistant_message,
+                        message=assistant_message,
                     )
                 )
             new_blocks.append(repair_block)
@@ -179,7 +194,5 @@ class OpenaiSDKModelProvider(ModelProvider):
                 system_parts=current_request.system_parts,
                 context_blocks=current_request.context_blocks + tuple(new_blocks),
                 tools=current_request.tools,
-                generation_config=current_request.generation_config,
-                output_model=output_model,
-                max_retries=max_retries,
+                output_model=current_request.output_model,
             )

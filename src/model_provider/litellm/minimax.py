@@ -1,6 +1,9 @@
 from typing import override
 from dataclasses import dataclass, field
+
 from src.model_provider.litellm.litellm_lib import litellm
+
+from pydantic import BaseModel
 
 from src.domain.models import ModelResponse
 from src.domain.types import Serializable
@@ -13,6 +16,8 @@ from src.model_provider.litellm.litellm_adapter import (
 from src.domain.translators.schema_translator import SchemaTranslator
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.models import ModelRequest
+from src.qfaos.config.model import ModelConfig
+from src.qfaos.config.model.litellm import LitellmMinimaxConfig
 
 
 @dataclass
@@ -52,13 +57,11 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
         *,
         observability: ObservabilityHubExports,
         api_key: str | None = None,
-        model_name: str | None = None,
         base_url: str | None = None,
         adapter: LiteLLMAdapter | None = None,
     ) -> None:
         self.provider_id: str = "minimax"
         self._api_key: str | None = api_key
-        self._model_name: str | None = model_name
         self._base_url: str | None = base_url
         self._observability: ObservabilityHubExports = observability
         self._adapter = adapter
@@ -76,6 +79,10 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
             raise TypeError(f"MiniMaxModelProviderClient requires LiteLLMAdapter, got {type(adapter)}")
         self._adapter = adapter
 
+    @override
+    def get_config_type(self) -> type[BaseModel]:
+        return LitellmMinimaxConfig
+
     def _probe_runtime(self) -> MiniMaxRuntimeState:
         """探测当前运行环境是否满足调用 MiniMax 的条件"""
         litellm_state = probe_litellm_runtime()
@@ -86,7 +93,7 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
             status="degraded",
             reason=None,
             litellm_version=litellm_state.litellm_version,
-            configured_model=self._model_name,
+            configured_model=None,
             base_url=self._base_url,
             metadata={"provider": "minimax"},
         )
@@ -96,16 +103,13 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
         if not self._api_key:
             state.reason = "minimax_api_key_missing"
             return state
-        if not self._model_name:
-            state.reason = "minimax_model_missing"
-            return state
         
         state.available = True
         state.status = "ready"
         return state
 
     @override
-    def completion(self, request: ModelRequest) -> LiteLLMRawResponse:
+    def completion(self, request: ModelRequest, config: ModelConfig) -> LiteLLMRawResponse:
         """
         MiniMax 的唯一模型调用入口。
 
@@ -120,24 +124,27 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
             )
 
         assert self._adapter is not None
+        assert isinstance(config, LitellmMinimaxConfig)
 
         try:
             # 由模型层内部基于 block 结构做最终裁剪，然后展开为 provider 消息。
-            messages = self._adapter.build_provider_messages(request)
+            messages = self._adapter.build_provider_messages(request, max_tokens=config.max_tokens)
 
             tools = None
             response_format = None
             if request.tools:
                 tools = [self._adapter.to_litellm_tool(tool) for tool in request.tools]
+            
             if request.output_model is not None:
                 # 使用 SchemaTranslator 转换为 LLM 友好的 JSON Schema
                 response_format = SchemaTranslator.model_to_schema(request.output_model, is_input=False)
+                
             response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
                 model = request.model_name,
                 messages = messages,
-                temperature = request.temperature,
-                top_p = request.top_p,
-                max_tokens = request.max_tokens,
+                temperature = config.temperature,
+                top_p = config.top_p,
+                max_tokens = config.max_tokens,
                 tools = tools,
                 response_format = response_format,
                 api_key = self._api_key,
@@ -162,13 +169,6 @@ def _build_degraded_response(
     return ModelResponse(
         model_name="minimax-model",
         success=False,
-        finish_reason="error",
-        provider_id="minimax",
         error_code=runtime_state.reason or "minimax_runtime_unavailable",
-        error_message=runtime_state.reason or "minimax_runtime_unavailable",
-        raw_response={
-            "status": runtime_state.status,
-            "reason": runtime_state.reason or "minimax_runtime_unavailable",
-            "runtime": runtime_state.to_dict(),
-        },
+        error_message=runtime_state.reason or f"minimax_runtime_unavailable: {runtime_state.status}",
     )

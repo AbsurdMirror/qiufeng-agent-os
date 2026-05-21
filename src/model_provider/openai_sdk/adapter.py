@@ -23,7 +23,6 @@ from src.model_provider.core.output_parser import (
     ModelOutputParser,
 )
 from src.model_provider.core.input_normalizer import (
-    build_assistant_message,
     compact_request_messages,
 )
 from src.observability_hub.exports import ObservabilityHubExports
@@ -70,37 +69,6 @@ class OpenAIAdapter:
 
         return None
 
-    def to_openai_payload(self, request: ModelRequest) -> dict[str, object]:
-        """将 ModelRequest 转换为 OpenAI SDK 兼容的 payload 字典。"""
-        messages = self.build_provider_messages(request)
-        
-        payload: dict[str, object] = {
-            "model": request.model_name,
-            "messages": messages,
-        }
-
-        if request.tools:
-            payload["tools"] = [self.to_openai_tool(tool) for tool in request.tools]
-
-        if request.generation_config:
-            payload["temperature"] = request.generation_config.temperature
-            payload["max_tokens"] = request.generation_config.max_tokens
-            payload["top_p"] = request.generation_config.top_p
-
-        # 结构化输出支持
-        if request.output_model is not None:
-            # OpenAI 支持 json_schema 模式
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": request.output_model.__name__,
-                    "strict": True,
-                    "schema": request.output_model.model_json_schema(),
-                }
-            }
-
-        return payload
-
     def build_model_response(
         self,
         response_raw: "ChatCompletion",
@@ -108,7 +76,6 @@ class OpenAIAdapter:
         request: ModelRequest,
         output_model: type[BaseModel] | None,
         fallback_model_name: str,
-        provider_id: str,
         capture_repair_error: bool = False,
     ) -> ModelResponse | tuple[ModelResponse, ModelResponseRepairableError | None]:
         """将 OpenAI SDK 的 ChatCompletion 归一化为 ModelResponse。"""
@@ -118,11 +85,8 @@ class OpenAIAdapter:
             response = ModelResponse(
                 model_name=fallback_model_name,
                 success=False,
-                finish_reason="error",
-                provider_id=provider_id,
                 error_code="model_response_choices_empty",
                 error_message="model_response_choices_empty",
-                raw_response={"response_raw": str(response_raw)},
             )
             repair_error = SchemaValidationError(
                 reason_code="model_response_choices_empty",
@@ -136,7 +100,6 @@ class OpenAIAdapter:
         message_obj = first_choice.message
         usage_obj = response_raw.usage
         model_name = response_raw.model
-        finish_reason = first_choice.finish_reason
         content = message_obj.content
         reasoning_content = self._read_message_extra_str(message_obj, "reasoning_content")
         
@@ -178,22 +141,11 @@ class OpenAIAdapter:
                 response = ModelResponse(
                     model_name=model_name,
                     success=False,
-                    finish_reason="tool_call_error",
-                    provider_id=provider_id,
                     usage=usage,
                     error_code="tool_calls_parse_failed",
                     error_message=str(exc),
-                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, sanitized_repair_error, capture_repair_error)
-
-        assistant_message = build_assistant_message(
-            model_name=model_name,
-            content=content,
-            tool_calls=tool_calls,
-            reasoning_content=reasoning_content,
-            token_estimator=self.estimate_messages_token_count,
-        )
 
         # 解析结构化输出
         if output_model is not None:
@@ -214,20 +166,17 @@ class OpenAIAdapter:
                     schema_name=None,
                 )
 
-        resolved_finish_reason = str(finish_reason) if finish_reason else "stop"
-        
         if tool_calls:
             response = ModelResponse(
                 model_name=model_name,
                 success=True,
-                assistant_message=assistant_message,
-                finish_reason="tool_calls" if resolved_finish_reason == "stop" else resolved_finish_reason,
-                provider_id=provider_id,
+                content=content,
+                tool_calls=tool_calls,
+                reasoning_content=reasoning_content,
                 usage=usage,
                 parsed_output=parsed,
                 error_code="assistant_schema_warning" if schema_error is not None else None,
                 error_message=schema_error.error_text if schema_error is not None else None,
-                raw_response={"response_raw": str(response_raw)},
             )
             return self._return_build_result(response, schema_error, capture_repair_error)
 
@@ -235,12 +184,11 @@ class OpenAIAdapter:
             response = ModelResponse(
                 model_name=model_name,
                 success=True,
-                assistant_message=assistant_message,
-                finish_reason=resolved_finish_reason,
-                provider_id=provider_id,
+                content=content,
+                tool_calls=tool_calls,
+                reasoning_content=reasoning_content,
                 usage=usage,
                 parsed_output=parsed,
-                raw_response={"response_raw": str(response_raw)},
             )
             return self._return_build_result(response, None, capture_repair_error)
 
@@ -248,24 +196,22 @@ class OpenAIAdapter:
             response = ModelResponse(
                 model_name=model_name,
                 success=False,
-                assistant_message=assistant_message,
-                finish_reason="error",
-                provider_id=provider_id,
+                content=content,
+                tool_calls=tool_calls,
+                reasoning_content=reasoning_content,
                 usage=usage,
                 error_code="schema_validation_failed",
                 error_message=schema_error.error_text if schema_error is not None else "schema_validation_failed",
-                raw_response={"response_raw": str(response_raw)},
             )
             return self._return_build_result(response, schema_error, capture_repair_error)
 
         response = ModelResponse(
             model_name=model_name,
             success=True,
-            assistant_message=assistant_message,
-            finish_reason=resolved_finish_reason,
-            provider_id=provider_id,
+            content=content,
+            tool_calls=tool_calls,
+            reasoning_content=reasoning_content,
             usage=usage,
-            raw_response={"response_raw": str(response_raw)},
         )
         return self._return_build_result(response, None, capture_repair_error)
 
@@ -332,13 +278,14 @@ class OpenAIAdapter:
     def build_provider_messages(
         self, 
         request: ModelRequest,
+        max_tokens: int = 4096,
         budget: ContextBudget | None = None,
     ) -> list[dict[str, object]]:
         """将 ModelRequest 中的 block 消息压缩并转换为 OpenAI 消息字典。"""
         if budget is None:
             budget = self.build_context_budget(
                 request.model_name,
-                reserved_output_tokens=request.max_tokens,
+                reserved_output_tokens=max_tokens,
             )
             
         compacted_messages = compact_request_messages(

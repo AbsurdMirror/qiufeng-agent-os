@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from src.domain.context import RuntimeMemorySnapshot
 from src.domain.events import UniversalEvent
 from src.domain.types import Serializable
+from src.qfaos.config.model import ModelConfig
 
 
 @dataclass
@@ -29,6 +30,7 @@ class RuntimeContext:
     event: UniversalEvent
     memory: RuntimeMemorySnapshot = field(default_factory=RuntimeMemorySnapshot)
     state: dict[str, Serializable] = field(default_factory=dict)
+    model_configs: dict[str, ModelConfig] = field(default_factory=dict)
 
     def get_state(self, key: str, default: Serializable | None = None) -> Serializable | None:
         """安全地从当前上下文中读取状态变量"""

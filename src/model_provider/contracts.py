@@ -6,8 +6,9 @@ from src.domain.models import (
     ModelResponse,
     ConversationMessage,
 )
-from src.domain.context import ContextBudget
 from src.observability_hub.exports import ObservabilityHubExports
+from src.qfaos.config.model import ModelConfig
+from pydantic import BaseModel
 
 if TYPE_CHECKING:
     pass
@@ -29,7 +30,11 @@ class RawModelProviderClient(Protocol):
     def set_adapter(self, adapter: object | None) -> None:
         raise NotImplementedError
 
-    def completion(self, request: ModelRequest) -> object:
+    def get_config_type(self) -> type[BaseModel]:
+        """返回当前客户端接受的配置类型。"""
+        raise NotImplementedError
+
+    def completion(self, request: ModelRequest, config: ModelConfig) -> object:
         raise NotImplementedError
 
 
@@ -41,10 +46,15 @@ class ModelProvider(Protocol):
     def add_client(self, model_name: str, client: RawModelProviderClient) -> None:
         ...
 
-    def get_context_budget(self, model_name: str) -> ContextBudget:
+    def completion(self, request: ModelRequest, config: ModelConfig) -> ModelResponse:
         ...
 
-    def completion(self, request: ModelRequest) -> ModelResponse:
+    def get_model_config_type(self, model_name: str) -> type[BaseModel] | None:
+        """返回指定模型对应的配置类型。"""
+        ...
+
+    def get_default_model_configs(self) -> dict[str, ModelConfig]:
+        """返回各模型的默认配置快照。"""
         ...
 
     def estimate_messages_token_count(

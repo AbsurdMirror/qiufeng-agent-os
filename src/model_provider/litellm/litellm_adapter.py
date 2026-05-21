@@ -25,7 +25,6 @@ from src.model_provider.core.output_parser import (
     ModelOutputParser,
 )
 from src.model_provider.core.input_normalizer import (
-    build_assistant_message,
     compact_request_messages,
 )
 from src.observability_hub.exports import ObservabilityHubExports
@@ -96,7 +95,6 @@ class LiteLLMAdapter:
         request: ModelRequest,
         output_model: type[BaseModel] | None,
         fallback_model_name: str,
-        provider_id: str,
         capture_repair_error: bool = False,
     ) -> ModelResponse | tuple[ModelResponse, ModelResponseRepairableError | None]:
         """
@@ -117,11 +115,8 @@ class LiteLLMAdapter:
                 response = ModelResponse(
                     model_name=fallback_model_name,
                     success=False,
-                    finish_reason="error",
-                    provider_id=provider_id,
                     error_code="model_response_choices_empty",
                     error_message="model_response_choices_empty",
-                    raw_response={"response_raw": str(response_raw)},
                 )
                 repair_error = SchemaValidationError(
                     reason_code="model_response_choices_empty",
@@ -136,7 +131,6 @@ class LiteLLMAdapter:
             usage_obj = cast(litellm.Usage, response_raw.usage) # pyright: ignore[reportAttributeAccessIssue]
             model_name = response_raw.model
             assert model_name is not None
-            finish_reason = first_choice.finish_reason
             content = self._normalize_message_content(message_obj.content)
             
             # 归一化 usage
@@ -170,14 +164,6 @@ class LiteLLMAdapter:
                     if content:
                         raw_assistant_content_parts.append(content)
                     raw_assistant_content_parts.append(raw_tool_calls_text)
-                    raw_assistant_content = "\ntool_calls:\n".join(raw_assistant_content_parts)
-
-                    raw_assistant_message = build_assistant_message(
-                        model_name=model_name,
-                        content=raw_assistant_content,
-                        tool_calls=(),
-                        token_estimator=self.estimate_messages_token_count,
-                    )
 
                     sanitized_repair_error = ToolCallValidationError(
                         exc.error_text,
@@ -189,27 +175,12 @@ class LiteLLMAdapter:
                     response = ModelResponse(
                         model_name=model_name,
                         success=False,
-                        assistant_message=raw_assistant_message,
-                        finish_reason="tool_call_error",
-                        provider_id=provider_id,
                         usage=usage,
                         error_code="tool_calls_parse_failed",
                         error_message=exc.error_text,
-                        raw_response={
-                            "response_raw": str(response_raw),
-                            "reason": "tool_calls_parse_failed",
-                            "tool_error": exc.to_dict(),
-                            "raw_tool_calls": raw_tool_calls_text,
-                        },
                     )
                     return self._return_build_result(response, sanitized_repair_error, capture_repair_error)
-            assistant_message = build_assistant_message(
-                model_name=model_name,
-                content=content,
-                tool_calls=tool_calls,
-                token_estimator=self.estimate_messages_token_count,
-            )
-
+            
             if output_model is not None:
                 if content_effective:
                     try:
@@ -229,20 +200,16 @@ class LiteLLMAdapter:
                     )
 
             # 5. 构造最终响应
-            resolved_finish_reason = str(finish_reason) if finish_reason else "stop"
-            
             if tool_calls:
                 response = ModelResponse(
                     model_name=model_name,
                     success=True,
-                    assistant_message=assistant_message,
-                    finish_reason=resolved_finish_reason if resolved_finish_reason != "stop" else "tool_calls",
-                    provider_id=provider_id,
+                    content=content,
+                    tool_calls=tool_calls,
                     usage=usage,
                     parsed_output=parsed,
                     error_code="assistant_schema_warning" if schema_error is not None else None,
                     error_message=schema_error.error_text if schema_error is not None else None,
-                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, schema_error, capture_repair_error)
 
@@ -250,12 +217,10 @@ class LiteLLMAdapter:
                 response = ModelResponse(
                     model_name=model_name,
                     success=True,
-                    assistant_message=assistant_message,
-                    finish_reason=resolved_finish_reason,
-                    provider_id=provider_id,
+                    content=content,
+                    tool_calls=tool_calls,
                     usage=usage,
                     parsed_output=parsed,
-                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, None, capture_repair_error)
 
@@ -263,13 +228,11 @@ class LiteLLMAdapter:
                 response = ModelResponse(
                     model_name=model_name,
                     success=False,
-                    assistant_message=assistant_message,
-                    finish_reason="error",
-                    provider_id=provider_id,
+                    content=content,
+                    tool_calls=tool_calls,
                     usage=usage,
                     error_code="schema_validation_failed",
                     error_message=schema_error.error_text if schema_error is not None else "schema_validation_failed",
-                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, schema_error, capture_repair_error)
 
@@ -283,25 +246,21 @@ class LiteLLMAdapter:
                 response = ModelResponse(
                     model_name=model_name,
                     success=False,
-                    assistant_message=assistant_message,
-                    finish_reason="error",
-                    provider_id=provider_id,
+                    content=content,
+                    tool_calls=tool_calls,
                     usage=usage,
                     error_code="model_message_content_empty",
                     error_message=repair_error.error_text,
-                    raw_response={"response_raw": str(response_raw)},
                 )
                 return self._return_build_result(response, repair_error, capture_repair_error)
 
             response = ModelResponse(
                 model_name=model_name,
                 success=True,
-                assistant_message=assistant_message,
-                finish_reason=resolved_finish_reason,
-                provider_id=provider_id,
+                content=content,
+                tool_calls=tool_calls,
                 usage=usage,
                 parsed_output=parsed,
-                raw_response={"response_raw": str(response_raw)},
             )
             return self._return_build_result(response, None, capture_repair_error)
 
@@ -377,19 +336,15 @@ class LiteLLMAdapter:
     ) -> ModelResponseRepairableError | None:
         if response.success or response.error_message is None:
             return None
-        if response.finish_reason == "tool_call_error":
+        if response.error_code == "tool_call_error":
             return ToolCallValidationError(
                 response.error_message,
                 reason_code=response.error_code or "tool_call_error",
-                raw_arguments=response.assistant_message.content if response.assistant_message is not None else None,
+                raw_arguments=response.content,
             )
         return SchemaValidationError(
             reason_code=response.error_code or "schema_validation_failed",
-            invalid_output=(
-                response.assistant_message.content or ""
-                if response.assistant_message is not None
-                else ""
-            ),
+            invalid_output=response.content or "",
             error_text=response.error_message,
             schema_name=None,
         )
@@ -444,11 +399,11 @@ class LiteLLMAdapter:
             messages=[self.to_litellm_message(message) for message in messages],
         )
 
-    def build_provider_messages(self, request: ModelRequest) -> list[dict[str, object]]:
+    def build_provider_messages(self, request: ModelRequest, max_tokens: int = 4096) -> list[dict[str, object]]:
         """将新的 block 级请求压缩并展开为 provider 消息列表。"""
         budget = self.build_context_budget(
             request.model_name,
-            reserved_output_tokens=request.max_tokens,
+            reserved_output_tokens=max_tokens,
         )
         compacted_messages = compact_request_messages(
             request,

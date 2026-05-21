@@ -8,11 +8,20 @@ class LitellmProvider(BaseModel):
 
 class OpenaiSdkProvider(BaseModel):
     """OpenAI SDK 模型提供商配置"""
-    clients: list[openai_sdk.Client]
+    clients: list[openai_sdk.Client | openai_sdk.DeepSeekClient]
+
+
+ModelConfig = (
+    litellm.LitellmMinimaxConfig
+    | litellm.LitellmCustomConfig
+    | openai_sdk.OpenaiSdkClientConfig
+    | openai_sdk.OpenaiSdkDeepseekConfig
+)
 
 __all__ = [
     "litellm",
     "openai_sdk",
     "LitellmProvider",
     "OpenaiSdkProvider",
+    "ModelConfig",
 ]

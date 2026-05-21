@@ -1,6 +1,9 @@
 from typing import override
 from dataclasses import dataclass, field
-from src.model_provider.litellm.litellm_lib import litellm, register_model_cost
+
+from src.model_provider.litellm.litellm_lib import litellm
+
+from pydantic import BaseModel
 
 from src.domain.models import ModelResponse
 from src.domain.types import Serializable
@@ -13,6 +16,8 @@ from src.model_provider.litellm.litellm_adapter import (
 from src.domain.translators.schema_translator import SchemaTranslator
 from src.observability_hub.exports import ObservabilityHubExports
 from src.domain.models import ModelRequest
+from src.qfaos.config.model import ModelConfig
+from src.qfaos.config.model.litellm import LitellmCustomConfig
 
 
 @dataclass
@@ -52,35 +57,14 @@ class CustomModelProviderClient(RawModelProviderClient):
         *,
         observability: ObservabilityHubExports,
         api_key: str | None = None,
-        model_name: str | None = None,
         base_url: str | None = None,
-        max_tokens: int = 204800,
-        input_cost: float = 0.0,
-        output_cost: float = 0.0,
         adapter: LiteLLMAdapter | None = None,
     ) -> None:
         self.provider_id: str = "custom"
         self._api_key: str | None = api_key
-        self._model_name: str | None = model_name
         self._base_url: str | None = base_url
-        self.max_tokens: int = max_tokens
-        self._input_cost: float = input_cost
-        self._output_cost: float = output_cost
         self._observability: ObservabilityHubExports = observability
         self._adapter = adapter
-
-        # 动态注册模型到 litellm
-        if self._model_name:
-            reg_model_name = self._model_name
-            if "/" not in reg_model_name:
-                reg_model_name = f"openai/{reg_model_name}"
-            
-            register_model_cost(
-                model_name=reg_model_name,
-                max_tokens=self.max_tokens,
-                input_cost_per_token=self._input_cost,
-                output_cost_per_token=self._output_cost,
-            )
 
     @override
     def set_adapter(self, adapter: object | None) -> None:
@@ -91,6 +75,10 @@ class CustomModelProviderClient(RawModelProviderClient):
         if not isinstance(adapter, LiteLLMAdapter):
             raise TypeError(f"CustomModelProviderClient requires LiteLLMAdapter, got {type(adapter)}")
         self._adapter = adapter
+
+    @override
+    def get_config_type(self) -> type[BaseModel]:
+        return LitellmCustomConfig
 
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
         self._observability.record(trace_id, event, payload, level)
@@ -105,7 +93,7 @@ class CustomModelProviderClient(RawModelProviderClient):
             status="degraded",
             reason=None,
             litellm_version=litellm_state.litellm_version,
-            configured_model=self._model_name,
+            configured_model=None,
             base_url=self._base_url,
             metadata={"provider": "custom"},
         )
@@ -115,16 +103,13 @@ class CustomModelProviderClient(RawModelProviderClient):
         if not self._api_key:
             state.reason = "custom_api_key_missing"
             return state
-        if not self._model_name:
-            state.reason = "custom_model_missing"
-            return state
         
         state.available = True
         state.status = "ready"
         return state
 
     @override
-    def completion(self, request: ModelRequest) -> LiteLLMRawResponse:
+    def completion(self, request: ModelRequest, config: ModelConfig) -> LiteLLMRawResponse:
         """
         Custom 模型的唯一模型调用入口。
         """
@@ -135,15 +120,17 @@ class CustomModelProviderClient(RawModelProviderClient):
             )
 
         assert self._adapter is not None
+        assert isinstance(config, LitellmCustomConfig)
 
         try:
             # 由模型层内部基于 block 结构做最终裁剪，然后展开为 provider 消息。
-            messages = self._adapter.build_provider_messages(request)
+            messages = self._adapter.build_provider_messages(request, max_tokens=config.max_tokens)
 
             tools = None
             response_format = None
             if request.tools:
                 tools = [self._adapter.to_litellm_tool(tool) for tool in request.tools]
+            
             if request.output_model is not None:
                 # 使用 SchemaTranslator 转换为 LLM 友好的 JSON Schema
                 response_format = SchemaTranslator.model_to_schema(request.output_model, is_input=False)
@@ -157,9 +144,9 @@ class CustomModelProviderClient(RawModelProviderClient):
             response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
                 model = full_model_name,
                 messages = messages,
-                temperature = request.temperature,
-                top_p = request.top_p,
-                max_tokens = request.max_tokens,
+                temperature = config.temperature,
+                top_p = config.top_p,
+                max_tokens = config.max_tokens,
                 tools = tools,
                 response_format = response_format,
                 api_key = self._api_key,
@@ -184,13 +171,6 @@ def _build_degraded_response(
     return ModelResponse(
         model_name="custom-model",
         success=False,
-        finish_reason="error",
-        provider_id="custom",
         error_code=runtime_state.reason or "custom_runtime_unavailable",
-        error_message=runtime_state.reason or "custom_runtime_unavailable",
-        raw_response={
-            "status": runtime_state.status,
-            "reason": runtime_state.reason or "custom_runtime_unavailable",
-            "runtime": runtime_state.to_dict(),
-        },
+        error_message=runtime_state.reason or f"custom_runtime_unavailable: {runtime_state.status}",
     )

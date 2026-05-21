@@ -5,7 +5,14 @@ from src.domain.capabilities import CapabilityDescription, CapabilityRequest, Ca
 from src.domain.context import ContextBlock, SystemPromptPart, SystemPromptPartSource
 from src.domain.events import UniversalEvent
 from src.domain.errors import format_user_facing_error
-from src.domain.models import ModelRequest, ModelResponse, ToolCallRequest, ToolResultMessage
+from pydantic import BaseModel
+from src.domain.models import (
+    ModelRequest,
+    ModelResponse,
+    ToolCallRequest,
+    ToolResultMessage,
+    AssistantMessage,
+)
 from src.domain.orchestration import (
     ModelExecutionOutput,
     ToolExecutionResult,
@@ -23,6 +30,7 @@ from src.model_provider.core.input_normalizer import (
 )
 from src.storage_memory.exports import StorageMemoryExports
 import src.qfaos.config as Config
+from src.qfaos.config.model import ModelConfig
 
 class SessionExecutionContext:
     """编排层默认会话上下文实现。"""
@@ -112,16 +120,31 @@ class SessionExecutionContext:
         current_memory.history_blocks.extend(current_memory.new_blocks)
         current_memory.new_blocks.clear()
 
+    async def set_model_config(
+        self,
+        model_name: str,
+        config: ModelConfig,
+    ) -> bool:
+        """OE-P0-07: 修改运行时模型配置。"""
+        config_type = self.model_router.get_model_config_type(model_name)
+        if config_type is None:
+            return False
+        if not isinstance(config, config_type):
+            return False
+        self.runtime_context.model_configs[model_name] = config
+        return True
+
     async def model_ask(
         self,
         model_name: str,
         prompt: str,
+        output_model: type[BaseModel] | None = None,
         ability_ids: list[str] | None = None,
         all_tools: bool = False,
         auto_call: bool = False,
         max_iterations: int = 100,
-        after_tool_call: Callable[[str, list[str] | None, bool, bool], tuple[str, list[str] | None, bool, bool]] | None = None,
-    ) -> ModelExecutionOutput:
+        after_tool_call: Callable[[str, list[str] | None, bool, bool], tuple[str, list[str] | None, bool, bool, bool]] | None = None,
+    ) -> ModelExecutionOutput | list[ToolExecutionResult]:
         iterations = 0
         current_prompt = prompt
         last_output: ModelExecutionOutput | None = None
@@ -166,23 +189,29 @@ class SessionExecutionContext:
                     self.runtime_context.memory.history_blocks + self.runtime_context.memory.new_blocks
                 ),
                 tools=tuple(selected_tools),
+                output_model=output_model,
             )
-            
-            response = self.model_router.invoke_sync(model_request)
-            last_output = self._to_model_output(response)
+            model_config = self.runtime_context.model_configs.get(model_name)
+            if model_config is None:
+                raise ValueError(f"找不到模型 {model_name} 的运行时配置")
+
+            last_output = self.model_router.invoke_sync(model_request, model_config)
             self.record(
                 "sessionExeContext.model_ask.output",
                 {
-                    "assistant_message": "" if last_output.assistant_message is None else last_output.assistant_message.serialize(),
+                    "content": last_output.content,
                     "tool_calls": [tc.serialize() for tc in last_output.tool_calls]
                 },
                 "INFO"
             )
 
-            assistant_message = last_output.assistant_message
-            assert assistant_message is not None, "Model response assistant_message is None"
-
             if not auto_call or not last_output.is_pytool_call:
+                assistant_message = AssistantMessage(
+                    content=last_output.content,
+                    tool_calls=last_output.tool_calls,
+                    reasoning_content=last_output.reasoning_content,
+                    token_count=0,
+                )
                 await self.append_context_block(
                     ContextBlock.message_block(
                         block_id=f"assistant_{self.runtime_context.trace_id}_{iterations}",
@@ -192,13 +221,33 @@ class SessionExecutionContext:
                 return last_output
 
             tool_result_messages: list[ToolResultMessage] = []
+            tool_execution_results: list[ToolExecutionResult] = []
             for tool_call in last_output.tool_calls:
                 tool_result = await self.call_pytool(
                     model_name=model_name,
                     tool_call=tool_call,
                 )
                 tool_result_messages.append(tool_result.tool_message)
+                tool_execution_results.append(tool_result)
 
+            # 处理回调
+            stop_after_tool_call = False
+            if after_tool_call:
+                model_name, ability_ids, all_tools, auto_call, stop_after_tool_call = after_tool_call(
+                    model_name, ability_ids, all_tools, auto_call
+                )
+
+            if stop_after_tool_call:
+                # 提前结束，不落工具结果上下文，直接返回结果列表
+                return tool_execution_results
+
+            # 正常路径：落上下文
+            assistant_message = AssistantMessage(
+                content=last_output.content,
+                tool_calls=last_output.tool_calls,
+                reasoning_content=last_output.reasoning_content,
+                token_count=0,
+            )
             tool_call_block = ContextBlock.tool_call_block(
                 block_id=f"tool_call_{self.runtime_context.trace_id}_{iterations}",
                 request_message=assistant_message,
@@ -211,11 +260,6 @@ class SessionExecutionContext:
                 tool_call_block.serialize(),
                 "INFO"
             )
-
-            if after_tool_call:
-                model_name, ability_ids, all_tools, auto_call = after_tool_call(
-                    model_name, ability_ids, all_tools, auto_call
-                )
 
             current_prompt = ""
             iterations += 1
@@ -296,14 +340,6 @@ class SessionExecutionContext:
             event_name,
             payload,
             level,
-        )
-
-    def _to_model_output(self, response: ModelResponse) -> ModelExecutionOutput:
-        """将模型原始响应转化为编排层结构化输出。"""
-        return ModelExecutionOutput(
-            model_response=response,
-            assistant_message=response.assistant_message,
-            tool_calls=response.tool_calls,
         )
 
     def _to_capability_result(self, response: ModelResponse) -> CapabilityResult:
