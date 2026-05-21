@@ -11,7 +11,6 @@ from src.domain.models import (
     ModelResponse,
     ToolCallRequest,
     ToolResultMessage,
-    AssistantMessage,
 )
 from src.domain.orchestration import (
     ModelExecutionOutput,
@@ -25,6 +24,7 @@ from src.orchestration_engine.context.runtime_context import RuntimeContext
 from src.orchestration_engine.context.state_context_manager import StateContextManager
 from src.model_provider.exports import ModelProviderExports
 from src.model_provider.core.input_normalizer import (
+    build_assistant_message,
     build_tool_result_message,
     build_user_message,
 )
@@ -137,33 +137,76 @@ class SessionExecutionContext:
     async def model_ask(
         self,
         model_name: str,
-        prompt: str,
+        prompt: str | list[ToolExecutionResult] | tuple[list[ToolExecutionResult], str],
         output_model: type[BaseModel] | None = None,
         ability_ids: list[str] | None = None,
         all_tools: bool = False,
-        auto_call: bool = False,
         max_iterations: int = 100,
-        after_tool_call: Callable[[str, list[str] | None, bool, bool], tuple[str, list[str] | None, bool, bool, bool]] | None = None,
-    ) -> ModelExecutionOutput | list[ToolExecutionResult]:
+        tool_call_interceptor: Callable[[list[ToolCallRequest]], bool] | None = None,
+    ) -> ModelExecutionOutput:
         iterations = 0
         current_prompt = prompt
         last_output: ModelExecutionOutput | None = None
 
         while iterations < max_iterations:
             if current_prompt:
-                current_user_message = build_user_message(
-                    model_name, 
-                    current_prompt,
-                    token_estimator=self.model_router.estimate_messages_token_count,
-                )
-                current_user_message_block = ContextBlock.message_block(
-                    block_id=f"auto_{self.runtime_context.trace_id}_{iterations}",
-                    message=current_user_message,
-                )
-                await self.append_context_block(current_user_message_block)
+                # 归一化 prompt 为 (tool_results, user_text)
+                normalized_prompt: tuple[list[ToolExecutionResult] | None, str | None]
+                if isinstance(current_prompt, str):
+                    normalized_prompt = (None, current_prompt)
+                elif isinstance(current_prompt, list):
+                    normalized_prompt = (current_prompt, None)
+                else:
+                    normalized_prompt = current_prompt
+
+                tool_results, user_text = normalized_prompt
+
+                # 1. 先处理工具调用结果块
+                if tool_results:
+                    tool_result_messages = [res.tool_message for res in tool_results]
+                    assistant_message = build_assistant_message(
+                        model_name,
+                        content=None,
+                        tool_calls=tuple(res.tool_call for res in tool_results),
+                        token_estimator=self.model_router.estimate_messages_token_count,
+                    )
+                    tool_call_block = ContextBlock.tool_call_block(
+                        block_id=f"tool_call_init_{self.runtime_context.trace_id}_{iterations}",
+                        request_message=assistant_message,
+                        tool_result_messages=tuple(tool_result_messages),
+                    )
+                    await self.append_context_block(tool_call_block)
+                    self.record(
+                        "sessionExeContext.model_ask.init_tool_block",
+                        tool_call_block.serialize(),
+                        "INFO"
+                    )
+
+                # 2. 再处理用户提示词块
+                if user_text:
+                    current_user_message = build_user_message(
+                        model_name, 
+                        user_text,
+                        token_estimator=self.model_router.estimate_messages_token_count,
+                    )
+                    current_user_message_block = ContextBlock.message_block(
+                        block_id=f"auto_user_init_{self.runtime_context.trace_id}_{iterations}",
+                        message=current_user_message,
+                    )
+                    await self.append_context_block(current_user_message_block)
+                    self.record(
+                        "sessionExeContext.model_ask.init_user_block",
+                        current_user_message_block.serialize(),
+                        "INFO"
+                    )
+
                 self.record(
-                    "sessionExeContext.model_ask.prompt",
-                    current_user_message_block.serialize(),
+                    "sessionExeContext.model_ask.prompt_normalized",
+                    {
+                        "has_tool_results": tool_results is not None,
+                        "has_user_text": user_text is not None,
+                        "iterations": iterations
+                    },
                     "INFO"
                 )
 
@@ -205,12 +248,15 @@ class SessionExecutionContext:
                 "INFO"
             )
 
-            if not auto_call or not last_output.is_pytool_call:
-                assistant_message = AssistantMessage(
+            # 检查是否有工具调用
+            if not last_output.is_pytool_call:
+                # 普通文本响应，落上下文并结束
+                assistant_message = build_assistant_message(
+                    model_name,
                     content=last_output.content,
                     tool_calls=last_output.tool_calls,
                     reasoning_content=last_output.reasoning_content,
-                    token_count=0,
+                    token_estimator=self.model_router.estimate_messages_token_count,
                 )
                 await self.append_context_block(
                     ContextBlock.message_block(
@@ -220,33 +266,45 @@ class SessionExecutionContext:
                 )
                 return last_output
 
+            # 处理工具调用
+            # 1. 执行拦截回调
+            should_auto_call = True
+            if tool_call_interceptor:
+                should_auto_call = tool_call_interceptor(list(last_output.tool_calls))
+
+            if not should_auto_call:
+                # 拦截：不自动调用工具，落 assistant 消息上下文后直接返回
+                assistant_message = build_assistant_message(
+                    model_name,
+                    content=last_output.content,
+                    tool_calls=last_output.tool_calls,
+                    reasoning_content=last_output.reasoning_content,
+                    token_estimator=self.model_router.estimate_messages_token_count,
+                )
+                await self.append_context_block(
+                    ContextBlock.message_block(
+                        block_id=f"assistant_{self.runtime_context.trace_id}_{iterations}",
+                        message=assistant_message,
+                    )
+                )
+                return last_output
+
+            # 2. 自动调用工具
             tool_result_messages: list[ToolResultMessage] = []
-            tool_execution_results: list[ToolExecutionResult] = []
             for tool_call in last_output.tool_calls:
                 tool_result = await self.call_pytool(
                     model_name=model_name,
                     tool_call=tool_call,
                 )
                 tool_result_messages.append(tool_result.tool_message)
-                tool_execution_results.append(tool_result)
 
-            # 处理回调
-            stop_after_tool_call = False
-            if after_tool_call:
-                model_name, ability_ids, all_tools, auto_call, stop_after_tool_call = after_tool_call(
-                    model_name, ability_ids, all_tools, auto_call
-                )
-
-            if stop_after_tool_call:
-                # 提前结束，不落工具结果上下文，直接返回结果列表
-                return tool_execution_results
-
-            # 正常路径：落上下文
-            assistant_message = AssistantMessage(
+            # 3. 落工具块上下文
+            assistant_message = build_assistant_message(
+                model_name,
                 content=last_output.content,
                 tool_calls=last_output.tool_calls,
                 reasoning_content=last_output.reasoning_content,
-                token_count=0,
+                token_estimator=self.model_router.estimate_messages_token_count,
             )
             tool_call_block = ContextBlock.tool_call_block(
                 block_id=f"tool_call_{self.runtime_context.trace_id}_{iterations}",
