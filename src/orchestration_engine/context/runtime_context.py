@@ -1,11 +1,19 @@
 from dataclasses import dataclass, field
 
+from src.domain.doc_decorators import qfaos_doc
 from src.domain.context import RuntimeMemorySnapshot
 from src.domain.events import UniversalEvent
 from src.domain.types import Serializable
 from src.qfaos.config.model import ModelConfig
 
 
+@qfaos_doc.cls(
+    id="RuntimeContext",
+    title="RuntimeContext",
+    group="执行上下文",
+    order=40,
+    summary="编排引擎执行时的运行时上下文数据容器。",
+)
 @dataclass
 class RuntimeContext:
     """

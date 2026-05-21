@@ -1,6 +1,15 @@
 from typing import Annotated
 from pydantic import BaseModel, Field
 
+from src.domain.doc_decorators import qfaos_doc
+
+@qfaos_doc.config(
+    id="Config.observability.Jsonl",
+    title="Config.observability.Jsonl",
+    group="配置类",
+    order=70,
+    summary="JSONL 日志观测配置。",
+)
 class Jsonl(BaseModel):
     log_dir: Annotated[
         str,

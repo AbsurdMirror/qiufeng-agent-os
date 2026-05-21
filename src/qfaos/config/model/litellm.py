@@ -2,13 +2,28 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field
 
+from src.domain.doc_decorators import qfaos_doc
 
+@qfaos_doc.config(
+    id="Config.model.litellm.LitellmMinimaxConfig",
+    title="Config.model.litellm.LitellmMinimaxConfig",
+    group="配置类",
+    order=40,
+    summary="MiniMax LiteLLM 客户端的默认生成配置。",
+)
 class LitellmMinimaxConfig(BaseModel):
-    temperature: float = 0.0
-    top_p: float = 1.0
-    max_tokens: int = 4096
-    max_retries: int = 3
+    temperature: Annotated[float, Field(default=0.0, description="采样温度")] = 0.0
+    top_p: Annotated[float, Field(default=1.0, description="Top-p 采样参数")] = 1.0
+    max_tokens: Annotated[int, Field(default=4096, description="单次请求最大输出 Token 数")] = 4096
+    max_retries: Annotated[int, Field(default=3, description="请求失败时的最大重试次数")] = 3
 
+@qfaos_doc.config(
+    id="Config.model.litellm.MiniMax",
+    title="Config.model.litellm.MiniMax",
+    group="配置类",
+    order=41,
+    summary="LiteLLM MiniMax 客户端配置。",
+)
 class MiniMax(BaseModel):
     model_name: Annotated[str, Field(description="MiniMax 模型名称，例如 MiniMax-Text-01")]
     api_key: Annotated[str, Field(description="MiniMax API Key")]
@@ -16,14 +31,31 @@ class MiniMax(BaseModel):
         str,
         Field(default="https://api.minimax.chat/v1", description="MiniMax Base URL"),
     ] = "https://api.minimax.chat/v1"
-    cfg: LitellmMinimaxConfig = Field(default_factory=LitellmMinimaxConfig)
+    cfg: Annotated[
+        LitellmMinimaxConfig,
+        Field(default_factory=LitellmMinimaxConfig, description="默认生成配置"),
+    ] = Field(default_factory=LitellmMinimaxConfig)
 
+@qfaos_doc.config(
+    id="Config.model.litellm.LitellmCustomConfig",
+    title="Config.model.litellm.LitellmCustomConfig",
+    group="配置类",
+    order=42,
+    summary="自定义 LiteLLM 客户端的默认生成配置。",
+)
 class LitellmCustomConfig(BaseModel):
-    temperature: float = 0.0
-    top_p: float = 1.0
-    max_tokens: int = 4096
-    max_retries: int = 3
+    temperature: Annotated[float, Field(default=0.0, description="采样温度")] = 0.0
+    top_p: Annotated[float, Field(default=1.0, description="Top-p 采样参数")] = 1.0
+    max_tokens: Annotated[int, Field(default=4096, description="单次请求最大输出 Token 数")] = 4096
+    max_retries: Annotated[int, Field(default=3, description="请求失败时的最大重试次数")] = 3
 
+@qfaos_doc.config(
+    id="Config.model.litellm.Custom",
+    title="Config.model.litellm.Custom",
+    group="配置类",
+    order=43,
+    summary="自定义 LiteLLM 客户端配置。",
+)
 class Custom(BaseModel):
     model_name: Annotated[str, Field(description="自定义模型名称，例如 MiniMax-Text-01")]
     api_key: Annotated[str, Field(description="Custom API Key")]
@@ -34,4 +66,7 @@ class Custom(BaseModel):
     max_tokens: Annotated[int, Field(default=204800, description="上下文窗口大小")] = 204800
     input_cost_per_token: Annotated[float, Field(default=0.0, description="输入 Token 成本")] = 0.0
     output_cost_per_token: Annotated[float, Field(default=0.0, description="输出 Token 成本")] = 0.0
-    cfg: LitellmCustomConfig = Field(default_factory=LitellmCustomConfig)
+    cfg: Annotated[
+        LitellmCustomConfig,
+        Field(default_factory=LitellmCustomConfig, description="默认生成配置"),
+    ] = Field(default_factory=LitellmCustomConfig)

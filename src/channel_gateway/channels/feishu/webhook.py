@@ -4,7 +4,7 @@ import asyncio
 import time
 from dataclasses import dataclass
 from collections.abc import Mapping
-from typing import override, cast, Callable
+from typing import override, cast
 
 from src.channel_gateway.contracts import IChannel, SyncEventHandler
 from src.channel_gateway.channels.feishu.text_event_parser import (
@@ -136,8 +136,7 @@ class FeishuWebhookChannel(IChannel):
         t.start()
 
         if self.nonebot2 and self.nonebot2.initialized and self.nonebot2.driver:
-            # Type ignore for nonebot2 driver.run which is often dynamic
-            cast(Callable[[], None], self.nonebot2.driver.run)()
+            self.nonebot2.driver.run()
         else:
             # 阻塞主线程以保持消费者运行
             try:

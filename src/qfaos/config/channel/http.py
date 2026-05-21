@@ -2,7 +2,15 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
 
+from src.domain.doc_decorators import qfaos_doc
 
+@qfaos_doc.config(
+    id="Config.channel.HTTP",
+    title="Config.channel.HTTP",
+    group="配置类",
+    order=20,
+    summary="本地 HTTP 调试渠道配置。",
+)
 class HTTP(BaseModel):
     """本地 HTTP 调试渠道配置。"""
 

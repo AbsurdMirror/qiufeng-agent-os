@@ -1,5 +1,9 @@
 import os
-import redis
+
+try:
+    import redis
+except ModuleNotFoundError:  # pragma: no cover - optional dependency
+    redis = None
 
 from ..contracts.protocols import HotMemoryProtocol
 from ..backends.in_memory import InMemoryHotMemoryStore
@@ -36,9 +40,12 @@ def create_store(config: Memory) -> HotMemoryProtocol:
     if backend == Backend.Redis or backend is None:
         resolved_url = redis_url or "redis://localhost:6379"
         try:
-            client: redis.Redis[str] = redis.from_url(resolved_url, decode_responses=True)
+            if redis is None:
+                raise ModuleNotFoundError("redis is not installed")
+            client = redis.from_url(resolved_url, decode_responses=True)
             # 仅在连接成功时返回
-            _ = client.ping()
+            ping_result = client.ping()
+            _ = ping_result
             print(f"Connected to Redis at {resolved_url}. Using RedisHotMemoryStore (token_limit={token_limit}).")
             return RedisHotMemoryStore(client, max_tokens=token_limit)
         except Exception as e:

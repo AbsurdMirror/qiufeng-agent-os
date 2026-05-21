@@ -1,9 +1,29 @@
-from typing import Callable, TypeVar
+from typing import Annotated, Callable, TypeVar
+
+from pydantic import Field
+
+from src.domain.doc_decorators import qfaos_doc
 from src.domain.translators.schema_translator import SchemaTranslator
 
 F = TypeVar("F", bound=Callable[..., object])
 
-def qfaos_pytool(id: str, domain: str = "tool") -> Callable[[F], F]:
+
+@qfaos_doc.decorator(
+    id="qfaos_pytool",
+    title="qfaos_pytool",
+    group="修饰器与注册入口",
+    order=20,
+    summary="把一个函数标记为可注册的 QFAOS 工具能力。",
+    root_export=True,
+    root_export_name="qfaos_pytool",
+)
+def qfaos_pytool(
+    id: Annotated[str, Field(min_length=1, description="工具能力的唯一标识符")],
+    domain: Annotated[str, Field(description="能力所属域，默认值为 tool")] = "tool",
+) -> Annotated[
+    Callable[[F], F],
+    Field(description="一个把目标函数标记为 QFAOS 工具能力的装饰器"),
+]:
     """
     [Domain Decorator] 标记函数为一个特定能力 (Capability)。
     

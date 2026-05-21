@@ -2,12 +2,21 @@ from enum import Enum
 from typing import Annotated
 from pydantic import BaseModel, Field
 
+from src.domain.doc_decorators import qfaos_doc
+
 class Backend(str, Enum):
     """记忆后端类型枚举"""
     InMemory = "in_memory"
     Redis = "redis"
     Jsonl = "jsonl"
 
+@qfaos_doc.config(
+    id="Config.memory.Memory",
+    title="Config.memory.Memory",
+    group="配置类",
+    order=60,
+    summary="记忆模块配置。",
+)
 class Memory(BaseModel):
     """记忆模块配置。
 

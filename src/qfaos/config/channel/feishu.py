@@ -2,11 +2,20 @@ from enum import Enum
 from typing import Annotated
 from pydantic import BaseModel, Field, field_validator
 
+from src.domain.doc_decorators import qfaos_doc
+
 class Mode(str, Enum):
     """飞书渠道运行模式"""
     LongConnection = "long_connection"
     Webhook = "webhook"
 
+@qfaos_doc.config(
+    id="Config.channel.Feishu",
+    title="Config.channel.Feishu",
+    group="配置类",
+    order=21,
+    summary="飞书渠道配置，支持长连接与 Webhook 两种模式。",
+)
 class Feishu(BaseModel):
     app_id: Annotated[str, Field(description="飞书 App ID")]
     app_secret: Annotated[str, Field(description="飞书 App Secret")]

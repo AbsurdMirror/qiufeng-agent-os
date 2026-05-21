@@ -1,44 +1,41 @@
-# from inspect import iscoroutinefunction
+from __future__ import annotations
+
 from collections.abc import Callable, Awaitable
 from typing import Annotated, cast
 from pydantic import validate_call, Field
 
-from src.channel_gateway.bootstrap import initialize as initialize_channel_gateway
 from src.channel_gateway.core.session.context import SessionIdResolver
-from src.observability_hub.bootstrap import initialize as initialize_observability_hub
-from src.orchestration_engine.bootstrap import initialize as initialize_orchestration_engine
-from src.skill_hub.bootstrap import initialize as initialize_skill_hub
-from src.storage_memory.bootstrap import initialize as initialize_storage_memory
-
-from src.storage_memory.exports import StorageMemoryExports
-from src.observability_hub.exports import ObservabilityHubExports
-from src.skill_hub.exports import SkillHubExports
-from src.channel_gateway.exports import ChannelGatewayExports
-from src.orchestration_engine.exports import OrchestrationEngineExports
 from src.orchestration_engine.contracts import CustomExecutionHandler
-
-from src.orchestration_engine.context.state_context_manager import StateContextManager
-from src.orchestration_engine.context.execution_context import ExecutionContext
-from src.orchestration_engine.runtime.simple_orchestrator import SimpleOrchestrator
-
-from src.model_provider.litellm.minimax import MiniMaxModelProviderClient
-from src.model_provider.litellm.custom import CustomModelProviderClient
-from src.model_provider.litellm.router import LiteLLMModelProvider
-from src.model_provider.litellm.litellm_lib import register_model_cost
-from src.model_provider.openai_sdk.client import OpenAIModelClient
-from src.model_provider.openai_sdk.deepseek_client import DeepSeekModelClient
-from src.model_provider.openai_sdk.provider import OpenaiSDKModelProvider
-from src.model_provider.exports import ModelProviderExports
 from src.skill_hub.primitives.core import PolicyResult
 from src.skill_hub.primitives.registry import SecurityPrimitiveManager
-from src.model_provider.contracts import RawModelProviderClient
 from src.domain.translators.schema_translator import SchemaTranslator
 from src.domain.capabilities import CapabilityDescription
+from src.domain.doc_decorators import qfaos_doc
 
 import src.qfaos.config as Config
 import src.qfaos.errors as errors
 
+from src.channel_gateway.exports import ChannelGatewayExports
+from src.model_provider.contracts import RawModelProviderClient
+from src.model_provider.exports import ModelProviderExports
+from src.observability_hub.exports import ObservabilityHubExports
+from src.orchestration_engine.exports import OrchestrationEngineExports
+from src.orchestration_engine.runtime.simple_orchestrator import SimpleOrchestrator
+from src.skill_hub.exports import SkillHubExports
+from src.storage_memory.exports import StorageMemoryExports
+
 QFAInvalidConfigError = errors.QFAInvalidConfigError
+
+
+@qfaos_doc.cls(
+    id="QFAOS",
+    title="QFAOS",
+    group="核心类",
+    order=10,
+    summary="QFAOS SDK 的核心入口类，负责组装模型、渠道、工具、记忆和编排引擎。",
+    root_export=True,
+    root_export_name="QFAOS",
+)
 class QFAOS:
     """
     QFAOS SDK 的核心入口类。
@@ -51,14 +48,43 @@ class QFAOS:
     model_provider: ModelProviderExports
 
     def __init__(
-        self, 
-        _config: Config.QFAConfig
+        self,
+        _config: Annotated[
+            Config.QFAConfig,
+            Field(description="QFAOS 的完整配置对象"),
+        ],
     ):
         """
         初始化 QFAOS 实例。
         
         创建内部组件注册表。此时不会产生网络连接或加载外部驱动。
         """
+        from src.channel_gateway.bootstrap import (
+            initialize as initialize_channel_gateway,
+        )
+        from src.model_provider.litellm.custom import CustomModelProviderClient
+        from src.model_provider.litellm.litellm_lib import register_model_cost
+        from src.model_provider.litellm.minimax import MiniMaxModelProviderClient
+        from src.model_provider.litellm.router import LiteLLMModelProvider
+        from src.model_provider.openai_sdk.client import OpenAIModelClient
+        from src.model_provider.openai_sdk.deepseek_client import DeepSeekModelClient
+        from src.model_provider.openai_sdk.provider import OpenaiSDKModelProvider
+        from src.observability_hub.bootstrap import (
+            initialize as initialize_observability_hub,
+        )
+        from src.orchestration_engine.bootstrap import (
+            initialize as initialize_orchestration_engine,
+        )
+        from src.orchestration_engine.context.execution_context import ExecutionContext
+        from src.orchestration_engine.context.state_context_manager import (
+            StateContextManager,
+        )
+        from src.orchestration_engine.runtime.simple_orchestrator import (
+            SimpleOrchestrator,
+        )
+        from src.skill_hub.bootstrap import initialize as initialize_skill_hub
+        from src.storage_memory.bootstrap import initialize as initialize_storage_memory
+
         self._config: Config.QFAConfig = _config
 
         self.observability: ObservabilityHubExports = initialize_observability_hub(
@@ -183,6 +209,13 @@ class QFAOS:
         )
 
 
+    @qfaos_doc.method(
+        id="QFAOS.register_security_primitive",
+        title="register_security_primitive",
+        group="核心类",
+        order=11,
+        summary="注册一个带策略判断的安全原语。",
+    )
     @validate_call
     def register_security_primitive(
         self,
@@ -209,12 +242,22 @@ class QFAOS:
 
         self.skill_hub.primitive_manager.register(normalized_id, action, policy)
 
+    @qfaos_doc.decorator(
+        id="QFAOS.pytool",
+        title="QFAOS.pytool",
+        group="修饰器与注册入口",
+        order=21,
+        summary="装饰即注册，把一个函数注册成当前 QFAOS 实例可用的工具能力。",
+    )
     @validate_call
     def pytool(
         self,
         tool_id: Annotated[str, Field(min_length=1, description="工具的唯一标识符")],
         domain: Annotated[str, Field(description="工具的域，默认值为 'tool'")] = "tool",
-    ) -> Callable[[Callable[..., object]], Callable[..., object]]:
+    ) -> Annotated[
+        Callable[[Callable[..., object]], Callable[..., object]],
+        Field(description="一个把目标函数注册为 QFAOS 工具的装饰器"),
+    ]:
         """
         [推荐接口] 装饰即注册：将一个函数标记为工具并自动注册到 QFAOS。
         
@@ -235,6 +278,13 @@ class QFAOS:
             return func
         return decorator
 
+    @qfaos_doc.method(
+        id="QFAOS.register_pytool_instance",
+        title="register_pytool_instance",
+        group="修饰器与注册入口",
+        order=22,
+        summary="扫描类实例中被 qfaos_pytool 标记的方法并注册为工具。",
+    )
     @validate_call
     def register_pytool_instance(
         self,
@@ -250,6 +300,13 @@ class QFAOS:
         """
         self.skill_hub.capability_hub.register_instance_capabilities(instance)
 
+    @qfaos_doc.method(
+        id="QFAOS.register_pytool",
+        title="register_pytool",
+        group="修饰器与注册入口",
+        order=23,
+        summary="注册一个已被 qfaos_pytool 标记过的工具函数。",
+    )
     @validate_call
     def register_pytool(
         self,
@@ -278,6 +335,13 @@ class QFAOS:
             self.skill_hub.capability_hub.construct_handler(func, desc),
         )
 
+    @qfaos_doc.method(
+        id="QFAOS.custom_execute",
+        title="custom_execute",
+        group="核心类",
+        order=12,
+        summary="注册用户自定义的编排执行逻辑。",
+    )
     @validate_call(config={"arbitrary_types_allowed": True})
     def custom_execute(
         self,
@@ -294,6 +358,13 @@ class QFAOS:
         self.orchestration_engine.register_handler(func)
         return
 
+    @qfaos_doc.method(
+        id="QFAOS.set_session_id_resolver",
+        title="set_session_id_resolver",
+        group="核心类",
+        order=13,
+        summary="注册自定义会话 ID 解析策略。",
+    )
     @validate_call(config={"arbitrary_types_allowed": True})
     def set_session_id_resolver(
         self,
@@ -316,6 +387,13 @@ class QFAOS:
         """
         self.channel_gateway.register_session_id_resolver(resolver)
 
+    @qfaos_doc.method(
+        id="QFAOS.delete_actor",
+        title="delete_actor",
+        group="核心类",
+        order=14,
+        summary="删除指定逻辑 ID 的全部历史记忆数据。",
+    )
     @validate_call
     async def delete_actor(
         self,
@@ -326,6 +404,13 @@ class QFAOS:
         """
         await self.storage_memory.delete_actor(logic_id)
 
+    @qfaos_doc.method(
+        id="QFAOS.delete_session",
+        title="delete_session",
+        group="核心类",
+        order=15,
+        summary="删除指定逻辑 ID 与会话 ID 对应的历史记录。",
+    )
     @validate_call
     async def delete_session(
         self,
@@ -344,7 +429,14 @@ class QFAOS:
         """
         return self.skill_hub.primitive_manager
 
-    def run(self) -> None:
+    @qfaos_doc.method(
+        id="QFAOS.run",
+        title="run",
+        group="核心类",
+        order=16,
+        summary="启动 QFAOS 编排引擎。",
+    )
+    def run(self) -> Annotated[None, Field(description="无返回值；调用后阻塞运行编排引擎")]:
         """
         启动 QFAOS 引擎。
         """

@@ -1,6 +1,4 @@
 from src.channel_gateway.exports import ChannelGatewayExports
-from src.channel_gateway.channels.feishu.long_connection import FeishuLongConnectionChannel
-from src.channel_gateway.channels.feishu.webhook import FeishuWebhookChannel
 from src.channel_gateway.channels.http.local_debug import HttpDebugChannel
 from src.channel_gateway.core.nonebot_runtime import initialize_nonebot2
 import src.qfaos.config as config
@@ -34,8 +32,14 @@ def initialize(
         nb2 = initialize_nonebot2(host=host, port=port)
         
         if channel_config.mode == config.channel.feishu.Mode.LongConnection:
+            from src.channel_gateway.channels.feishu.long_connection import (
+                FeishuLongConnectionChannel,
+            )
+
             channel = FeishuLongConnectionChannel(channel_config, observability)
         elif channel_config.mode == config.channel.feishu.Mode.Webhook:
+            from src.channel_gateway.channels.feishu.webhook import FeishuWebhookChannel
+
             channel = FeishuWebhookChannel(channel_config, observability, nb2)
         else:
             raise ValueError(f"暂不支持的飞书运行模式: {channel_config.mode}")

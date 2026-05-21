@@ -1,11 +1,13 @@
 from collections.abc import Callable, Mapping
+from typing import Annotated
 from src.skill_hub.exports import SkillHubExports
 from src.channel_gateway.exports import ChannelGatewayExports
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest, CapabilityResult
 from src.domain.context import ContextBlock, SystemPromptPart, SystemPromptPartSource
 from src.domain.events import UniversalEvent
 from src.domain.errors import format_user_facing_error
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from src.domain.doc_decorators import qfaos_doc
 from src.domain.models import (
     ModelRequest,
     ModelResponse,
@@ -30,8 +32,13 @@ from src.model_provider.core.input_normalizer import (
 )
 from src.storage_memory.exports import StorageMemoryExports
 import src.qfaos.config as Config
-from src.qfaos.config.model import ModelConfig
-
+@qfaos_doc.cls(
+    id="SessionExecutionContext",
+    title="SessionExecutionContext",
+    group="执行上下文",
+    order=20,
+    summary="业务编排中最常用的会话级执行上下文门面。",
+)
 class SessionExecutionContext:
     """编排层默认会话上下文实现。"""
 
@@ -120,11 +127,18 @@ class SessionExecutionContext:
         current_memory.history_blocks.extend(current_memory.new_blocks)
         current_memory.new_blocks.clear()
 
+    @qfaos_doc.method(
+        id="SessionExecutionContext.set_model_config",
+        title="set_model_config",
+        group="执行上下文",
+        order=21,
+        summary="修改当前会话中的运行时模型配置。",
+    )
     async def set_model_config(
         self,
-        model_name: str,
-        config: ModelConfig,
-    ) -> bool:
+        model_name: Annotated[str, Field(description="要修改配置的模型名")],
+        config: Annotated[ModelConfig, Field(description="新的运行时模型配置对象")],
+    ) -> Annotated[bool, Field(description="是否成功更新运行时模型配置")]:
         """OE-P0-07: 修改运行时模型配置。"""
         config_type = self.model_router.get_model_config_type(model_name)
         if config_type is None:
@@ -134,16 +148,35 @@ class SessionExecutionContext:
         self.runtime_context.model_configs[model_name] = config
         return True
 
+    @qfaos_doc.method(
+        id="SessionExecutionContext.model_ask",
+        title="model_ask",
+        group="执行上下文",
+        order=22,
+        summary="向指定模型发起一次带上下文的推理请求。",
+    )
     async def model_ask(
         self,
-        model_name: str,
-        prompt: str | list[ToolExecutionResult] | tuple[list[ToolExecutionResult], str],
-        output_model: type[BaseModel] | None = None,
-        ability_ids: list[str] | None = None,
-        all_tools: bool = False,
-        max_iterations: int = 100,
-        tool_call_interceptor: Callable[[list[ToolCallRequest]], bool] | None = None,
-    ) -> ModelExecutionOutput:
+        model_name: Annotated[str, Field(description="要调用的模型名称")],
+        prompt: Annotated[
+            str | list[ToolExecutionResult] | tuple[list[ToolExecutionResult], str],
+            Field(description="用户提示词，或工具执行结果列表，或“工具结果 + 用户追问”组合"),
+        ],
+        output_model: Annotated[
+            type[BaseModel] | None,
+            Field(description="可选的结构化输出模型"),
+        ] = None,
+        ability_ids: Annotated[
+            list[str] | None,
+            Field(description="允许本次调用使用的工具能力 ID 列表"),
+        ] = None,
+        all_tools: Annotated[bool, Field(description="是否允许当前会话下的全部工具参与本次调用")] = False,
+        max_iterations: Annotated[int, Field(description="自动工具调用循环的最大轮数")] = 100,
+        tool_call_interceptor: Annotated[
+            Callable[[list[ToolCallRequest]], bool] | None,
+            Field(description="工具调用拦截器，返回 False 时只返回工具调用计划而不自动执行"),
+        ] = None,
+    ) -> Annotated[ModelExecutionOutput, Field(description="模型执行输出结果")]:
         iterations = 0
         current_prompt = prompt
         last_output: ModelExecutionOutput | None = None
@@ -363,7 +396,18 @@ class SessionExecutionContext:
             result=result,
         )
 
-    async def send_message(self, _channel: Config.Channel, text: str) -> bool:
+    @qfaos_doc.method(
+        id="SessionExecutionContext.send_message",
+        title="send_message",
+        group="执行上下文",
+        order=23,
+        summary="向当前事件绑定的目标渠道发送文本消息。",
+    )
+    async def send_message(
+        self,
+        _channel: Annotated[Config.Channel, Field(description="兼容参数，当前发送目标仍取决于当前事件渠道")],
+        text: Annotated[str, Field(description="要发送的文本内容")],
+    ) -> Annotated[bool, Field(description="消息是否发送成功")]:
         return await self.channel_gateway.send_reply(
             ReplyText(content=text),
             self.event,
@@ -467,6 +511,13 @@ class SessionExecutionContext:
         )
 
 
+@qfaos_doc.cls(
+    id="ExecutionContext",
+    title="ExecutionContext",
+    group="执行上下文",
+    order=30,
+    summary="事件级上下文门面，用于获取会话级执行上下文。",
+)
 class ExecutionContext:
     """编排层事件级上下文实现。"""
 
@@ -494,7 +545,21 @@ class ExecutionContext:
         self.channel_gateway = channel_gateway
         self.observability = observability
 
-    def get_session_ctx(self, logic_id: str, session_id: str) -> SessionExecutionContext:
+    @qfaos_doc.method(
+        id="ExecutionContext.get_session_ctx",
+        title="get_session_ctx",
+        group="执行上下文",
+        order=31,
+        summary="获取指定逻辑 ID 与会话 ID 对应的会话级执行上下文。",
+    )
+    def get_session_ctx(
+        self,
+        logic_id: Annotated[str, Field(description="业务逻辑 ID")],
+        session_id: Annotated[str, Field(description="会话 ID")],
+    ) -> Annotated[
+        SessionExecutionContext,
+        Field(description="与给定逻辑会话绑定的 SessionExecutionContext"),
+    ]:
         """
         获取指定逻辑会话的执行上下文门面。
 

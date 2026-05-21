@@ -1,6 +1,14 @@
 from dataclasses import dataclass
-import nonebot
-from nonebot.drivers import Driver
+from typing import Protocol, cast
+
+
+class NoneBotDriver(Protocol):
+    def run(self) -> None: ...
+
+try:
+    import nonebot
+except ModuleNotFoundError:  # pragma: no cover - optional dependency
+    nonebot = None
 
 
 @dataclass(frozen=True)
@@ -20,7 +28,7 @@ class NoneBotRuntime:
     initialized: bool
     driver_name: str | None
     error: str | None
-    driver: Driver | None
+    driver: NoneBotDriver | None
 
 def initialize_nonebot2(host: str, port: int) -> NoneBotRuntime:
     """
@@ -37,10 +45,19 @@ def initialize_nonebot2(host: str, port: int) -> NoneBotRuntime:
     Returns:
         NoneBotRuntime: 包含初始化状态的不可变对象
     """
+    if nonebot is None:
+        return NoneBotRuntime(
+            framework="nonebot2",
+            initialized=False,
+            driver_name=None,
+            error="nonebot is not installed",
+            driver=None,
+        )
+
     try:
         # 执行 NoneBot 框架的全局初始化
         nonebot.init(host=host, port=port)
-        driver = nonebot.get_driver()
+        driver = cast(NoneBotDriver, nonebot.get_driver())
         return NoneBotRuntime(
             framework="nonebot2",
             initialized=True,
