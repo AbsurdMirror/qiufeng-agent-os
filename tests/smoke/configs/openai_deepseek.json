@@ -1,7 +1,0 @@
-{
-  "provider": "openai_sdk",
-  "client": "DeepSeekClient",
-  "model_name": "deepseek-v4-flash",
-  "api_key": "sk-9f04328acf4e411b924ac492aec1b704",
-  "base_url": "https://api.deepseek.com/v1"
-}

@@ -1,7 +1,0 @@
-{
-  "provider": "openai_sdk",
-  "client": "Client",
-  "model_name": "minimax/MiniMax-M2.7",
-  "api_key": "sk-cp-GviAAo2Qs-h-Qd8clo9BWgPm2tk1xmC1z4oIgJTe2LU_-ctX9uvRtJ1F4EkCGybEe8lyiEZsDtZ7YWZZwCBe8sT4BhRl_BRx-HzM7xnWZy6V_IaVdiXBBe4",
-  "base_url": "https://api.minimaxi.com/v1"
-}
