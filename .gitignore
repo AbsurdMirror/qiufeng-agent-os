@@ -4,13 +4,13 @@
 .mypy_cache/
 .storage/
 __pycache__/
-tests/p05_t7/scripts/feishu_secret
-tests/p05_t7/scripts/minimax_api_key
+tests/smoke/configs/
 
 # Sensitive data and logs
 agents/feishu_id
 agents/feishu_secret
 agents/minimax_api_key
+agents/deepseek_api_key
 agents/baidu_ocr_api_key
 agents/baidu_ocr_secret_key
 data/
