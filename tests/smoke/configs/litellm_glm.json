@@ -1,0 +1,7 @@
+{
+  "provider": "litellm",
+  "client": "Custom",
+  "model_name": "transtreams-default",
+  "api_key": "sk-transtreams-internal",
+  "base_url": "http://172.20.8.22:8000/v1"
+}
