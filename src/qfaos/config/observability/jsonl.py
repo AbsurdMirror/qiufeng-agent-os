@@ -11,6 +11,7 @@ from src.domain.doc_decorators import qfaos_doc
     summary="JSONL 日志观测配置。",
 )
 class Jsonl(BaseModel):
+    """JSONL 格式日志观测配置模型。"""
     log_dir: Annotated[
         str,
         Field(default="logs", description="JSONL 日志目录"),

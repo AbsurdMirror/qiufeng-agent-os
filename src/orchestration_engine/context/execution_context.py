@@ -186,6 +186,11 @@ class SessionExecutionContext:
             Field(description="可选的模型出错修复配置，未传则使用会话默认配置"),
         ] = None,
     ) -> Annotated[ModelExecutionOutput, Field(description="模型执行输出结果")]:
+        """
+        向指定模型发起一次带上下文的推理请求。
+        
+        支持自动工具调用循环、结构化输出约束以及自定义修复策略。
+        """
         iterations = 0
         current_prompt = prompt
         last_output: ModelExecutionOutput | None = None
@@ -445,6 +450,7 @@ class SessionExecutionContext:
         _channel: Annotated[Config.Channel, Field(description="兼容参数，当前发送目标仍取决于当前事件渠道")],
         text: Annotated[str, Field(description="要发送的文本内容")],
     ) -> Annotated[bool, Field(description="消息是否发送成功")]:
+        """向当前事件绑定的目标渠道发送文本消息。"""
         return await self.channel_gateway.send_reply(
             ReplyText(content=text),
             self.event,

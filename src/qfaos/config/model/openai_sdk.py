@@ -12,6 +12,7 @@ from src.domain.doc_decorators import qfaos_doc
     summary="OpenAI SDK 通用客户端的默认生成配置。",
 )
 class OpenaiSdkClientConfig(BaseModel):
+    """OpenAI SDK 通用客户端默认生成配置。"""
     temperature: Annotated[float, Field(default=0.0, description="采样温度")] = 0.0
     top_p: Annotated[float, Field(default=1.0, description="Top-p 采样参数")] = 1.0
     max_tokens: Annotated[int, Field(default=4096, description="单次请求最大输出 Token 数")] = 4096
@@ -28,6 +29,7 @@ class OpenaiSdkClientConfig(BaseModel):
     summary="OpenAI SDK 通用客户端配置。",
 )
 class Client(BaseModel):
+    """OpenAI SDK 通用客户端配置模型。"""
     model_name: Annotated[str, Field(description="OpenAI 模型名称，例如 gpt-4o")]
     api_key: Annotated[str, Field(description="OpenAI API Key")]
     base_url: Annotated[str | None, Field(default=None, description="OpenAI Base URL")] = None
@@ -47,6 +49,7 @@ class Client(BaseModel):
     summary="DeepSeek thinking 专属配置。",
 )
 class OpenaiSdkDeepseekThinkingConfig(BaseModel):
+    """DeepSeek thinking 模式专属配置模型。"""
     type: Annotated[
         Literal["enabled", "disabled"],
         Field(default="enabled", description="是否启用 thinking 模式"),
@@ -65,6 +68,7 @@ class OpenaiSdkDeepseekThinkingConfig(BaseModel):
     summary="指定调用某个工具函数时的配置。",
 )
 class OpenaiSdkDeepseekNamedFunctionConfig(BaseModel):
+    """DeepSeek 指定工具函数名称配置模型。"""
     name: Annotated[str, Field(description="指定调用的工具函数名称")]
 
 
@@ -76,6 +80,7 @@ class OpenaiSdkDeepseekNamedFunctionConfig(BaseModel):
     summary="DeepSeek 命名工具选择配置。",
 )
 class OpenaiSdkDeepseekNamedToolChoiceConfig(BaseModel):
+    """DeepSeek 命名工具选择配置模型。"""
     type: Annotated[
         Literal["function"],
         Field(default="function", description="固定为 function，表示按函数名选择工具"),
@@ -94,6 +99,7 @@ class OpenaiSdkDeepseekNamedToolChoiceConfig(BaseModel):
     summary="DeepSeek 专属生成配置。",
 )
 class OpenaiSdkDeepseekConfig(BaseModel):
+    """DeepSeek 专属生成配置模型。"""
     temperature: Annotated[float, Field(default=1.0, ge=0.0, le=2.0, description="采样温度")] = 1.0
     top_p: Annotated[float, Field(default=1.0, ge=0.0, le=1.0, description="Top-p 采样参数")] = 1.0
     max_tokens: Annotated[int, Field(default=4096, gt=0, description="单次请求最大输出 Token 数")] = 4096
@@ -137,6 +143,7 @@ class OpenaiSdkDeepseekConfig(BaseModel):
     summary="DeepSeek 客户端配置。",
 )
 class DeepSeekClient(BaseModel):
+    """DeepSeek 客户端配置模型。"""
     model_name: Annotated[str, Field(description="DeepSeek 模型名称，例如 deepseek-v4-flash")]
     api_key: Annotated[str, Field(description="DeepSeek API Key")]
     base_url: Annotated[str, Field(default="https://api.deepseek.com", description="DeepSeek Base URL")] = "https://api.deepseek.com"

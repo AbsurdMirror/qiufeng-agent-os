@@ -24,13 +24,13 @@ class DocTranslator:
                 id=marker.id,
                 kind=marker.kind,
                 title=marker.title,
-                summary=_resolve_summary(marker, obj),
+                summary=_resolve_summary(marker, obj, target.import_path),
                 group=marker.group,
                 order=marker.order,
                 module_path=target.module_path,
                 qualname=target.qualname,
                 import_path=target.import_path,
-                docstring=inspect.getdoc(obj) or "",
+                docstring=_resolve_docstring(obj, target.import_path),
                 examples=marker.examples,
                 metadata={"root_export": marker.root_export},
                 root_export_name=marker.root_export_name,
@@ -51,13 +51,13 @@ class DocTranslator:
             id=marker.id,
             kind=marker.kind,
             title=marker.title,
-            summary=_resolve_summary(marker, obj),
+            summary=_resolve_summary(marker, obj, target.import_path),
             group=marker.group,
             order=marker.order,
             module_path=target.module_path,
             qualname=target.qualname,
             import_path=target.import_path,
-            docstring=inspect.getdoc(obj) or "",
+            docstring=_resolve_docstring(obj, target.import_path),
             callable_info=callable_info,
             examples=marker.examples,
             metadata={"root_export": marker.root_export},
@@ -106,13 +106,13 @@ class DocTranslator:
             id=marker.id,
             kind=marker.kind,
             title=marker.title,
-            summary=_resolve_summary(marker, obj),
+            summary=_resolve_summary(marker, obj, target.import_path),
             group=marker.group,
             order=marker.order,
             module_path=target.module_path,
             qualname=target.qualname,
             import_path=target.import_path,
-            docstring=inspect.getdoc(obj) or "",
+            docstring=_resolve_docstring(obj, target.import_path),
             callable_info=callable_info,
             fields=fields,
             methods=tuple(methods),
@@ -260,10 +260,28 @@ def _annotation_to_string(annotation: object | None) -> str:
         return repr(annotation)
 
 
-def _resolve_summary(marker: DocMarker, obj: object) -> str:
+def _resolve_summary(marker: DocMarker, obj: object, _import_path: str) -> str:
     if marker.summary.strip():
         return marker.summary.strip()
-    doc = inspect.getdoc(obj) or ""
-    if not doc.strip():
+    doc = _get_own_docstring(obj)
+    if doc is None or not doc.strip():
         return ""
-    return doc.strip().splitlines()[0].strip()
+    return inspect.cleandoc(doc).strip().splitlines()[0].strip()
+
+
+def _get_own_docstring(obj: object) -> str | None:
+    """获取对象自身的 docstring，不继承父类。"""
+    if inspect.isclass(obj):
+        # 检查类自身是否有 __doc__，避免继承自 BaseModel 等基类
+        return obj.__dict__.get("__doc__")
+    # 函数/方法通常不涉及复杂的继承 docstring 问题，直接 getattr 即可
+    return getattr(obj, "__doc__", None)
+
+
+def _resolve_docstring(obj: object, import_path: str) -> str:
+    """解析并返回对象自身的 docstring，如果没有则返回“无”并打印警告。"""
+    doc = _get_own_docstring(obj)
+    if doc is None or not doc.strip():
+        print(f"Warning: No docstring found for {import_path}")
+        return "无"
+    return inspect.cleandoc(doc)

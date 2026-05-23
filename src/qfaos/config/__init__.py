@@ -23,6 +23,7 @@ from .memory import Memory
     root_export_name="QFAConfig",
 )
 class QFAConfig:
+    """QFAOS 的总配置入口类。"""
     _channel: channel.Feishu | channel.HTTP | channel.CLI | channel.Python
     _model: model.LitellmProvider | model.OpenaiSdkProvider
     _memory: memory.Memory

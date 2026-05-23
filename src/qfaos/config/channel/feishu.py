@@ -17,6 +17,7 @@ class Mode(str, Enum):
     summary="飞书渠道配置，支持长连接与 Webhook 两种模式。",
 )
 class Feishu(BaseModel):
+    """飞书渠道配置模型。"""
     app_id: Annotated[str, Field(description="飞书 App ID")]
     app_secret: Annotated[str, Field(description="飞书 App Secret")]
     mode: Annotated[

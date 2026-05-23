@@ -18,6 +18,7 @@ class SecurityPolicy(str, Enum):
     summary="内置 PyTool 功能开关配置。",
 )
 class Pytool(BaseModel):
+    """内置 Python 工具功能开关配置模型。"""
     enable: Annotated[
         bool,
         Field(default=False, description="是否启用全部内置工具（如浏览器工具等）"),

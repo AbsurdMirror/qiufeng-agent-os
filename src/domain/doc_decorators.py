@@ -219,6 +219,8 @@ def _doc_decorator(
 
 
 class QFAOSDocNamespace:
+    """QFAOS 文档装饰器命名空间，包含 cls、method、function、config、decorator 五种显式标记入口。"""
+
     def cls(
         self,
         *,
@@ -230,6 +232,7 @@ class QFAOSDocNamespace:
         root_export: Annotated[bool, Field(description="是否导出到项目根目录 __init__.py")] = False,
         root_export_name: Annotated[str | None, Field(description="导出到项目根目录时使用的名称")] = None,
     ) -> Annotated[Callable[[C], C], Field(description="一个用于标记公开类文档的装饰器")]:
+        """显式标记要导出为公开类文档的类。"""
         return _doc_cls(
             id=id,
             title=title,
@@ -250,6 +253,7 @@ class QFAOSDocNamespace:
         summary: Annotated[str, Field(description="对象摘要说明")] = "",
         examples: Annotated[tuple[str, ...], Field(description="可选的示例代码片段列表")] = (),
     ) -> Annotated[Callable[[F], F], Field(description="一个用于标记公开方法文档的装饰器")]:
+        """显式标记要导出为公开方法文档的方法。"""
         return _doc_method(
             id=id,
             title=title,
@@ -271,6 +275,7 @@ class QFAOSDocNamespace:
         root_export_name: Annotated[str | None, Field(description="导出到项目根目录时使用的名称")] = None,
         examples: Annotated[tuple[str, ...], Field(description="可选的示例代码片段列表")] = (),
     ) -> Annotated[Callable[[F], F], Field(description="一个用于标记公开函数文档的装饰器")]:
+        """显式标记普通函数 API。"""
         return _doc_function(
             id=id,
             title=title,
@@ -293,6 +298,7 @@ class QFAOSDocNamespace:
         root_export: Annotated[bool, Field(description="是否导出到项目根目录 __init__.py")] = False,
         root_export_name: Annotated[str | None, Field(description="导出到项目根目录时使用的名称")] = None,
     ) -> Annotated[Callable[[C], C], Field(description="一个用于标记配置模型文档的装饰器")]:
+        """显式标记配置模型文档。"""
         return _doc_config(
             id=id,
             title=title,
@@ -316,6 +322,7 @@ class QFAOSDocNamespace:
         import_path_override: Annotated[str | None, Field(description="强制指定文档中的导入路径")] = None,
         examples: Annotated[tuple[str, ...], Field(description="可选的示例代码片段列表")] = (),
     ) -> Annotated[Callable[[F], F], Field(description="一个用于标记修饰器 API 文档的装饰器")]:
+        """显式标记修饰器 API 本身。"""
         return _doc_decorator(
             id=id,
             title=title,
