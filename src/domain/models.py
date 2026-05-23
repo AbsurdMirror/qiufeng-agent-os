@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Literal, Protocol, TypeAlias, cast
 
 from pydantic import BaseModel
@@ -270,6 +271,26 @@ class ModelUsage:
         }
 
 
+class ModelErrorCode(str, Enum):
+    """模型层统一错误码。"""
+
+    CALL_MODEL_ERROR = "call_model_error"
+    MAX_TOKENS_REACHED = "max_tokens_reached"
+    OUTPUT_SCHEMA_ERROR = "output_schema_error"
+    TOOL_CALL_PARSE_ERROR = "tool_call_parse_error"
+    UNKNOWN_ERROR = "unknown_error"
+
+
+class ModelRepairStrategy(str, Enum):
+    """模型修复策略。"""
+
+    RETRY = "retry"
+    CONTINUE = "continue"
+    TOOL_CALL_ERROR_PROMPT = "tool_call_error_prompt"
+    OUTPUT_SCHEMA_ERROR_PROMPT = "output_schema_error_prompt"
+    NONE = "none"
+
+
 @dataclass(frozen=True)
 class ModelResponse:
     """模型推理结果。
@@ -288,7 +309,8 @@ class ModelResponse:
     reasoning_content: str | None = None
     usage: ModelUsage | None = None
     parsed_output: object | None = None
-    error_code: str | None = None
+    repaired_context_blocks: tuple[ContextBlockLike, ...] = ()
+    error_code: ModelErrorCode | str | None = None
     error_message: str | None = None
 
     @property

@@ -32,6 +32,8 @@ from src.model_provider.core.input_normalizer import (
 )
 from src.storage_memory.exports import StorageMemoryExports
 import src.qfaos.config as Config
+from src.qfaos.config.model import ModelConfig, ModelRepairConfig
+
 @qfaos_doc.cls(
     id="SessionExecutionContext",
     title="SessionExecutionContext",
@@ -48,6 +50,7 @@ class SessionExecutionContext:
     model_router: ModelProviderExports
     channel_gateway: ChannelGatewayExports
     observability: ObservabilityHubExports
+    repair_config: ModelRepairConfig
 
     def __init__(
         self,
@@ -58,6 +61,7 @@ class SessionExecutionContext:
         model_router: ModelProviderExports,
         channel_gateway: ChannelGatewayExports,
         observability: ObservabilityHubExports,
+        repair_config: ModelRepairConfig | None = None,
     ) -> None:
         self.runtime_context = runtime_context
         self.skill_hub = skill_hub
@@ -65,6 +69,7 @@ class SessionExecutionContext:
         self.model_router = model_router
         self.channel_gateway = channel_gateway
         self.observability = observability
+        self.repair_config = repair_config or ModelRepairConfig()
 
     @property
     def event(self) -> UniversalEvent:
@@ -176,10 +181,17 @@ class SessionExecutionContext:
             Callable[[list[ToolCallRequest]], bool] | None,
             Field(description="工具调用拦截器，返回 False 时只返回工具调用计划而不自动执行"),
         ] = None,
+        repair_config: Annotated[
+            ModelRepairConfig | None,
+            Field(description="可选的模型出错修复配置，未传则使用会话默认配置"),
+        ] = None,
     ) -> Annotated[ModelExecutionOutput, Field(description="模型执行输出结果")]:
         iterations = 0
         current_prompt = prompt
         last_output: ModelExecutionOutput | None = None
+        
+        # 确定本次调用使用的修复配置
+        active_repair_config = repair_config or self.repair_config
 
         while iterations < max_iterations:
             if current_prompt:
@@ -257,7 +269,7 @@ class SessionExecutionContext:
                         selected_tools.append(cap)
 
             # 调用模型
-            model_request = ModelRequest(
+            current_model_request = ModelRequest(
                 trace_id=self.runtime_context.trace_id,
                 model_name=model_name,
                 system_parts=tuple(self.runtime_context.memory.system_parts),
@@ -267,11 +279,36 @@ class SessionExecutionContext:
                 tools=tuple(selected_tools),
                 output_model=output_model,
             )
+
             model_config = self.runtime_context.model_configs.get(model_name)
             if model_config is None:
                 raise ValueError(f"找不到模型 {model_name} 的运行时配置")
 
-            last_output = self.model_router.invoke_sync(model_request, model_config)
+            # 调用模型路由，内部会自动处理 repair_config 驱动的修复逻辑
+            last_output = self.model_router.invoke_sync(
+                current_model_request, 
+                model_config,
+                repair_config=active_repair_config,
+            )
+            
+            # 如果修复过程中产生了新的上下文块，需要同步到会话内存
+            if last_output.repaired_context_blocks:
+                from src.domain.context import ContextBlock as DomainContextBlock
+                for block in last_output.repaired_context_blocks:
+                    if isinstance(block, DomainContextBlock):
+                        await self.append_context_block(block)
+            
+            if not last_output.success:
+                self.record(
+                    "sessionExeContext.model_ask.failed",
+                    {
+                        "error_code": last_output.error_code,
+                        "error_message": last_output.error_message,
+                    },
+                    "ERROR"
+                )
+                return last_output
+
             self.record(
                 "sessionExeContext.model_ask.output",
                 {
@@ -578,4 +615,5 @@ class ExecutionContext:
             model_router=self.model_router,
             channel_gateway=self.channel_gateway,
             observability=self.observability,
+            repair_config=None, # 将由 SessionExecutionContext 初始化默认值
         )

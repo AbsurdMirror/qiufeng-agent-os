@@ -5,9 +5,10 @@ from src.domain.models import (
     ModelRequest,
     ModelResponse,
     ConversationMessage,
+    ModelRepairStrategy,
 )
 from src.observability_hub.exports import ObservabilityHubExports
-from src.qfaos.config.model import ModelConfig
+from src.qfaos.config.model import ModelConfig, ModelRepairConfig
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
@@ -34,7 +35,12 @@ class RawModelProviderClient(Protocol):
         """返回当前客户端接受的配置类型。"""
         raise NotImplementedError
 
-    def completion(self, request: ModelRequest, config: ModelConfig) -> object:
+    def completion(
+        self, 
+        request: ModelRequest, 
+        config: ModelConfig,
+        repair_strategy: ModelRepairStrategy | None = None,
+    ) -> object:
         raise NotImplementedError
 
 
@@ -46,7 +52,12 @@ class ModelProvider(Protocol):
     def add_client(self, model_name: str, client: RawModelProviderClient) -> None:
         ...
 
-    def completion(self, request: ModelRequest, config: ModelConfig) -> ModelResponse:
+    def completion(
+        self, 
+        request: ModelRequest, 
+        config: ModelConfig,
+        repair_config: ModelRepairConfig | None = None,
+    ) -> ModelResponse:
         ...
 
     def get_model_config_type(self, model_name: str) -> type[BaseModel] | None:

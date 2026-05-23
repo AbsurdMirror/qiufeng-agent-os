@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from src.model_provider.contracts import RawModelProviderClient
 from src.observability_hub.exports import ObservabilityHubExports
-from src.domain.models import ModelRequest
+from src.domain.models import ModelErrorCode, ModelRequest, ModelResponse, ModelRepairStrategy
 from src.qfaos.config.model import ModelConfig
 from src.qfaos.config.model.openai_sdk import OpenaiSdkClientConfig
 
@@ -65,7 +65,12 @@ class OpenAIModelClient(RawModelProviderClient):
         return OpenaiSdkClientConfig
 
     @override
-    def completion(self, request: ModelRequest, config: ModelConfig) -> object:
+    def completion(
+        self, 
+        request: ModelRequest, 
+        config: ModelConfig,
+        repair_strategy: ModelRepairStrategy | None = None,
+    ) -> object:
         """
         调用 OpenAI SDK 发起请求。
         """
@@ -96,13 +101,13 @@ class OpenAIModelClient(RawModelProviderClient):
             }
 
         # 显式传递参数，避免使用 **payload 导致类型丢失
-        model =request.model_name
-        messages =messages
-        temperature =config.temperature
-        top_p =config.top_p
-        max_tokens =config.max_tokens
-        tools =tools
-        response_format =response_format
+        model = request.model_name
+        temperature = config.temperature
+        top_p = config.top_p
+        max_tokens = config.max_tokens
+
+        # 显式禁用 SDK 原生重试，交给 Provider 层修复机制处理
+        sdk_max_retries = 0
 
         self._observability.record(
             trace_id=request.trace_id,
@@ -115,17 +120,27 @@ class OpenAIModelClient(RawModelProviderClient):
                 "max_tokens": max_tokens,
                 "tools": tools,
                 "response_format": response_format,
+                "sdk_max_retries": sdk_max_retries,
+                "repair_strategy": repair_strategy,
             }
         )
-        response = self._client.chat.completions.create(
-            model=model,
-            messages=messages,  # pyright: ignore[reportArgumentType]
-            temperature=temperature,
-            top_p=top_p,
-            max_tokens=max_tokens,
-            tools=tools,  # pyright: ignore[reportArgumentType]
-            response_format=response_format,  # pyright: ignore[reportArgumentType]
-        )
+        try:
+            response = self._client.with_options(max_retries=sdk_max_retries).chat.completions.create(
+                model=model,
+                messages=messages,  # pyright: ignore[reportArgumentType]
+                temperature=temperature,
+                top_p=top_p,
+                max_tokens=max_tokens,
+                tools=tools,  # pyright: ignore[reportArgumentType]
+                response_format=response_format,  # pyright: ignore[reportArgumentType]
+            )
+        except Exception as exc:  # noqa: BLE001
+            return ModelResponse(
+                model_name=request.model_name,
+                success=False,
+                error_code=ModelErrorCode.CALL_MODEL_ERROR,
+                error_message=str(exc),
+            )
         self._observability.record(
             trace_id=request.trace_id,
             event_name="model.openai.sdk.completions.ouput",

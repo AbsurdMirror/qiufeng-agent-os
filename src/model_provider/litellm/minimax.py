@@ -5,7 +5,7 @@ from src.model_provider.litellm.litellm_lib import litellm
 
 from pydantic import BaseModel
 
-from src.domain.models import ModelResponse
+from src.domain.models import ModelErrorCode, ModelResponse, ModelRepairStrategy
 from src.domain.types import Serializable
 from src.model_provider.contracts import RawModelProviderClient
 from src.model_provider.litellm.litellm_adapter import (
@@ -109,7 +109,12 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
         return state
 
     @override
-    def completion(self, request: ModelRequest, config: ModelConfig) -> LiteLLMRawResponse:
+    def completion(
+        self, 
+        request: ModelRequest, 
+        config: ModelConfig,
+        repair_strategy: ModelRepairStrategy | None = None,
+    ) -> LiteLLMRawResponse:
         """
         MiniMax 的唯一模型调用入口。
 
@@ -148,17 +153,16 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
                 tools = tools,
                 response_format = response_format,
                 api_key = self._api_key,
-                base_url = self._base_url
+                base_url = self._base_url,
+                max_retries = 0  # 显式禁用 SDK 原生重试
             )
-        except Exception as exc:
-            from src.domain.errors import format_user_facing_error
-
-            raise RuntimeError(
-                format_user_facing_error(
-                    exc,
-                    summary="MiniMax 请求失败",
-                )
-            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            return ModelResponse(
+                model_name=request.model_name,
+                success=False,
+                error_code=ModelErrorCode.CALL_MODEL_ERROR,
+                error_message=str(exc),
+            )
         return response
 
 

@@ -6,11 +6,16 @@ from src.model_provider.litellm.litellm_adapter import LiteLLMRawResponse
 from pydantic import Field
 from pydantic import BaseModel
 
+from src.model_provider.core.repairer import (
+    BaseModelRepairer,
+    ModelRepairBlock,
+)
 from src.domain.models import (
     ModelRequest,
     ModelResponse,
     ConversationMessage,
-    AssistantMessage,
+    ModelErrorCode,
+    ModelRepairStrategy,
 )
 from src.model_provider.contracts import RawModelProviderClient, ModelProvider
 from src.model_provider.litellm.litellm_adapter import (
@@ -20,13 +25,9 @@ from src.model_provider.core.output_parser import (
     ModelOutputParser,
 )
 
-from src.model_provider.core.input_normalizer import (
-    build_user_message,
-)
 from src.observability_hub.exports import ObservabilityHubExports
-from src.domain.errors import format_user_facing_error
-from src.domain.context import ContextBlock
-from src.qfaos.config.model import ModelConfig
+from src.qfaos.config.model import ModelConfig, ModelRepairConfig
+
 
 class LiteLLMModelProvider(ModelProvider):
     """
@@ -49,6 +50,7 @@ class LiteLLMModelProvider(ModelProvider):
         self._observability: ObservabilityHubExports = observability
         self._parser: ModelOutputParser = ModelOutputParser(observability=observability)
         self._adapter: LiteLLMAdapter = LiteLLMAdapter(observability=observability, parser=self._parser)
+        self._repairer: BaseModelRepairer = BaseModelRepairer()
         
         # 自动为初始客户端注入依赖
         for client in self._clients.values():
@@ -91,124 +93,144 @@ class LiteLLMModelProvider(ModelProvider):
         self,
         request: Annotated[ModelRequest, Field(description="模型补全请求对象")],
         config: Annotated[ModelConfig, Field(description="模型配置对象")],
+        repair_config: ModelRepairConfig | None = None,
     ) -> Annotated[ModelResponse, Field(description="模型补全响应对象")]:
         """
-        MP-P0-01: 显式名称匹配 (Explicit Name Matching)
-        基于物理名称 (Model Name) 的直接调度匹配机制
+        核心补全逻辑，包含根据 repair_config 驱动的嵌套自动修复逻辑。
         """
-        # MP-P0-01: 路由匹配
         client = self._clients.get(request.model_name)
         if not client:
             raise ValueError(f"No suitable model provider found for '{request.model_name}'")
 
         trace_id = request.trace_id
-
-        max_retries = config.max_retries
-        
         current_request = request
-        attempts = 0
-        while True:
-            try:
-                self._observability.record(
-                    trace_id,
-                    "model.completion.started",
-                    {
-                        "attempts": attempts,
-                        "current_request": current_request
-                    },
-                    "DEBUG",
-                )
-                # 1. 发起调用
-                raw = client.completion(current_request, config)
-                assert current_request.model_name is not None, "Model name is required for explicit name matching"
+        
+        # 根修复容器
+        root_repair_block = ModelRepairBlock(
+            error_code="root",
+            strategies=[],
+        )
+        # 活跃修复块栈
+        repair_stack: list[ModelRepairBlock] = [root_repair_block]
+        
+        # 修复历史记录
+        repair_history: list[tuple[ModelErrorCode | str, ModelRepairStrategy]] = []
+        
+        # 全局计数与保护
+        total_attempts = 0
+        max_total_attempts = 10
 
-                # 2. 归一化响应
+        # 获取修复策略序列
+        actual_repair_config = repair_config or ModelRepairConfig()
+        
+        response: ModelResponse | None = None
+        current_strategy: ModelRepairStrategy | None = None
+        
+        while total_attempts < max_total_attempts:
+            self._observability.record(
+                trace_id,
+                "model.completion.attempt",
+                {"request": current_request, "total_attempts": total_attempts, "repair_strategy": current_strategy},
+                "DEBUG",
+            )
+            
+            # 1. 发起调用
+            raw = client.completion(current_request, config, repair_strategy=current_strategy)
+            
+            # 2. 归一化响应
+            if isinstance(raw, ModelResponse):
+                response = raw
+            else:
                 assert isinstance(raw, LiteLLMRawResponse), f"Expected LiteLLMRawResponse, got {type(raw)}"
-                
-                response = self._adapter.build_model_response(
+                response_data = self._adapter.build_model_response(
                     raw,
                     request=current_request,
                     output_model=current_request.output_model,
                     fallback_model_name=current_request.model_name,
                     capture_repair_error=True,
                 )
-                if isinstance(response, tuple):
-                    response, repair_error = response
+                if isinstance(response_data, tuple):
+                    response, _ = response_data
                 else:
-                    repair_error = None
-                self._observability.record(
-                    trace_id,
-                    "model.completion.done",
-                    {
-                        "success": response.success,
-                        "repair_error": repair_error,
-                    },
-                    "DEBUG",
-                )
-            except Exception as exc:  # noqa: BLE001
-                raise RuntimeError(
-                    format_user_facing_error(
-                        exc,
-                        summary="模型调用失败",
-                    )
-                ) from exc
+                    response = response_data
 
+            # 3. 检查是否成功
             if response.success:
-                return response
-
-            if attempts >= max_retries:
                 return ModelResponse(
                     model_name=response.model_name,
-                    success=False,
+                    success=True,
                     content=response.content,
                     tool_calls=response.tool_calls,
                     reasoning_content=response.reasoning_content,
                     usage=response.usage,
                     parsed_output=response.parsed_output,
-                    error_code=response.error_code,
-                    error_message=response.error_message,
+                    repaired_context_blocks=tuple(root_repair_block.flatten()),
                 )
 
-            attempts += 1
-            if repair_error is None:
-                raise RuntimeError(
-                    format_user_facing_error(
-                        RuntimeError("模型响应解析失败但是没有repair_error"),
-                        summary="模型响应解析失败但是没有repair_error",
-                    )
-                ) from repair_error
-            repair_prompt = repair_error.to_repair_prompt()
-            repair_message = build_user_message(
-                current_request.model_name, 
-                repair_prompt,
-                token_estimator=self._adapter.estimate_messages_token_count,
-            )
-            repair_block = ContextBlock.message_block(
-                block_id=f"repair_{trace_id}_{attempts}",
-                message=repair_message,
-            )
-            new_blocks: list[ContextBlock] = []
+            # 4. 尝试修复
+            total_attempts += 1
+            error_code = response.error_code or ModelErrorCode.UNKNOWN_ERROR
+            if not isinstance(error_code, ModelErrorCode):
+                try:
+                    error_code = ModelErrorCode(str(error_code))
+                except ValueError:
+                    error_code = ModelErrorCode.UNKNOWN_ERROR
+
+            strategies = actual_repair_config.repair_strategies.get(error_code, [])
+            if not strategies:
+                break
             
-            # 由于 ModelResponse 不再包含 assistant_message，我们需要从 content/tool_calls 重建它用于重试上下文
-            if response.content or response.tool_calls:
-                assistant_message = AssistantMessage(
-                    content=response.content,
-                    tool_calls=response.tool_calls,
-                    reasoning_content=response.reasoning_content,
-                    token_count=0, # 重试时暂时不计入 token 统计，或者由 adapter 重新估算
-                )
-                new_blocks.append(
-                    ContextBlock.message_block(
-                        block_id=f"failed_assistant_{trace_id}_{attempts}",
-                        message=assistant_message,
-                    )
-                )
-            new_blocks.append(repair_block)
-            current_request = ModelRequest(
-                trace_id=trace_id,
-                model_name=current_request.model_name,
-                system_parts=current_request.system_parts,
-                context_blocks=current_request.context_blocks + tuple(new_blocks),
-                tools=current_request.tools,
-                output_model=current_request.output_model,
+            # 创建修复块并解析策略
+            current_repair_block = ModelRepairBlock(
+                error_code=error_code,
+                strategies=strategies
             )
+            
+            strategy = current_repair_block.resolve_strategy(total_attempts)
+            if not strategy:
+                break
+            
+            current_strategy = strategy
+                
+            # 记录修复过程
+            repair_stack[-1].steps.append(current_repair_block)
+            repair_stack.append(current_repair_block)
+            
+            new_blocks = self._repairer.repair(
+                strategy, 
+                current_request, 
+                response,
+                history=repair_history
+            )
+            
+            if new_blocks:
+                current_repair_block.steps.extend(new_blocks)
+                
+                current_request = ModelRequest(
+                    trace_id=request.trace_id,
+                    model_name=request.model_name,
+                    system_parts=request.system_parts,
+                    context_blocks=current_request.context_blocks + tuple(new_blocks),
+                    tools=request.tools,
+                    output_model=request.output_model,
+                )
+                repair_history.append((error_code, strategy))
+            else:
+                repair_history.append((error_code, strategy))
+                pass
+            
+        if response is None:
+            raise RuntimeError("模型调用循环未产生任何响应")
+
+        return ModelResponse(
+            model_name=response.model_name,
+            success=response.success,
+            content=response.content,
+            tool_calls=response.tool_calls,
+            reasoning_content=response.reasoning_content,
+            usage=response.usage,
+            parsed_output=response.parsed_output,
+            repaired_context_blocks=tuple(root_repair_block.flatten()),
+            error_code=response.error_code,
+            error_message=response.error_message,
+        )

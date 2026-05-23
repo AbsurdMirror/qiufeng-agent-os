@@ -8,6 +8,7 @@ from src.domain.context import ContextBudget
 from src.domain.models import (
     AssistantMessage,
     ConversationMessage,
+    ModelErrorCode,
     ModelRequest,
     ModelResponse,
     ModelUsage,
@@ -142,7 +143,7 @@ class OpenAIAdapter:
                     model_name=model_name,
                     success=False,
                     usage=usage,
-                    error_code="tool_calls_parse_failed",
+                    error_code=ModelErrorCode.TOOL_CALL_PARSE_ERROR,
                     error_message=str(exc),
                 )
                 return self._return_build_result(response, sanitized_repair_error, capture_repair_error)
@@ -165,6 +166,20 @@ class OpenAIAdapter:
                     error_text="model_message_content_empty",
                     schema_name=None,
                 )
+
+        if first_choice.finish_reason == "length" and content_effective and not tool_calls:
+            response = ModelResponse(
+                model_name=model_name,
+                success=False,
+                content=content,
+                tool_calls=tool_calls,
+                reasoning_content=reasoning_content,
+                usage=usage,
+                parsed_output=parsed,
+                error_code=ModelErrorCode.MAX_TOKENS_REACHED,
+                error_message="文本输出长度达到 maxtokens",
+            )
+            return self._return_build_result(response, None, capture_repair_error)
 
         if tool_calls:
             response = ModelResponse(
@@ -200,7 +215,7 @@ class OpenAIAdapter:
                 tool_calls=tool_calls,
                 reasoning_content=reasoning_content,
                 usage=usage,
-                error_code="schema_validation_failed",
+                error_code=ModelErrorCode.OUTPUT_SCHEMA_ERROR,
                 error_message=schema_error.error_text if schema_error is not None else "schema_validation_failed",
             )
             return self._return_build_result(response, schema_error, capture_repair_error)

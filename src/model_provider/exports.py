@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from src.domain.models import ModelRequest, ModelResponse, ConversationMessage
 from src.model_provider.contracts import ModelProvider, RawModelProviderClient
-from src.qfaos.config.model import ModelConfig
+from src.qfaos.config.model import ModelConfig, ModelRepairConfig
 
 
 @dataclass(frozen=True)
@@ -30,14 +30,19 @@ class ModelProviderExports:
         """
         return self.client.add_client(model_name, client)
 
-    def invoke_sync(self, request: ModelRequest, config: ModelConfig) -> ModelResponse:
+    def invoke_sync(
+        self, 
+        request: ModelRequest, 
+        config: ModelConfig,
+        repair_config: ModelRepairConfig | None = None,
+    ) -> ModelResponse:
         """
         通过客户端发起同步推理请求。
         
         @param request: 模型请求参数。
         @return: 模型响应结果。
         """
-        return self.client.completion(request, config)
+        return self.client.completion(request, config, repair_config=repair_config)
 
     def estimate_messages_token_count(
         self,
