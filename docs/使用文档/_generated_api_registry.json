@@ -1,0 +1,3243 @@
+{
+  "generated_at": "2026-05-23T05:38:13.779379+00:00",
+  "items": [
+    {
+      "callable_info": null,
+      "docstring": "QFAOS 文档装饰器命名空间，包含 cls、method、function、config、decorator 五种显式标记入口。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_doc",
+      "import_path": "src.domain.doc_decorators.qfaos_doc",
+      "kind": "namespace",
+      "metadata": {
+        "root_export": true
+      },
+      "methods": [],
+      "module_path": "src.domain.decorators",
+      "order": 10,
+      "qualname": "qfaos_doc",
+      "root_export_name": "qfaos_doc",
+      "summary": "QFAOS 文档装饰器命名空间，包含 cls、method、function、config、decorator 五种显式标记入口。",
+      "title": "qfaos_doc"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "文档对象的全局唯一标识符",
+            "name": "id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档展示标题",
+            "name": "title",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档所属分组",
+            "name": "group",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "0",
+            "description": "分组内排序权重",
+            "name": "order",
+            "required": false,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": "''",
+            "description": "对象摘要说明",
+            "name": "summary",
+            "required": false,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "False",
+            "description": "是否导出到项目根目录 __init__.py",
+            "name": "root_export",
+            "required": false,
+            "type_repr": "bool"
+          },
+          {
+            "default_repr": "None",
+            "description": "导出到项目根目录时使用的名称",
+            "name": "root_export_name",
+            "required": false,
+            "type_repr": "str | None"
+          }
+        ],
+        "return_description": "一个用于标记公开类文档的装饰器",
+        "return_type_repr": "collections.abc.Callable[[~C], ~C]",
+        "signature": "(self, *, id: \"Annotated[str, Field(description='文档对象的全局唯一标识符')]\", title: \"Annotated[str, Field(description='文档展示标题')]\", group: \"Annotated[str, Field(description='文档所属分组')]\", order: \"Annotated[int, Field(description='分组内排序权重')]\" = 0, summary: \"Annotated[str, Field(description='对象摘要说明')]\" = '', root_export: \"Annotated[bool, Field(description='是否导出到项目根目录 __init__.py')]\" = False, root_export_name: \"Annotated[str | None, Field(description='导出到项目根目录时使用的名称')]\" = None) -> \"Annotated[Callable[[C], C], Field(description='一个用于标记公开类文档的装饰器')]\""
+      },
+      "docstring": "显式标记要导出为公开类文档的类。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_doc.cls",
+      "import_path": "src.domain.doc_decorators.qfaos_doc.cls",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.domain.doc_decorators",
+      "order": 11,
+      "qualname": "QFAOSDocNamespace.cls",
+      "root_export_name": null,
+      "summary": "显式标记要导出为公开类文档的类。",
+      "title": "qfaos_doc.cls"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "文档对象的全局唯一标识符",
+            "name": "id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档展示标题",
+            "name": "title",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档所属分组",
+            "name": "group",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "0",
+            "description": "分组内排序权重",
+            "name": "order",
+            "required": false,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": "''",
+            "description": "对象摘要说明",
+            "name": "summary",
+            "required": false,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "()",
+            "description": "可选的示例代码片段列表",
+            "name": "examples",
+            "required": false,
+            "type_repr": "tuple[str, ...]"
+          }
+        ],
+        "return_description": "一个用于标记公开方法文档的装饰器",
+        "return_type_repr": "collections.abc.Callable[[~F], ~F]",
+        "signature": "(self, *, id: \"Annotated[str, Field(description='文档对象的全局唯一标识符')]\", title: \"Annotated[str, Field(description='文档展示标题')]\", group: \"Annotated[str, Field(description='文档所属分组')]\", order: \"Annotated[int, Field(description='分组内排序权重')]\" = 0, summary: \"Annotated[str, Field(description='对象摘要说明')]\" = '', examples: \"Annotated[tuple[str, ...], Field(description='可选的示例代码片段列表')]\" = ()) -> \"Annotated[Callable[[F], F], Field(description='一个用于标记公开方法文档的装饰器')]\""
+      },
+      "docstring": "显式标记要导出为公开方法文档的方法。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_doc.method",
+      "import_path": "src.domain.doc_decorators.qfaos_doc.method",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.domain.doc_decorators",
+      "order": 12,
+      "qualname": "QFAOSDocNamespace.method",
+      "root_export_name": null,
+      "summary": "显式标记要导出为公开方法文档的方法。",
+      "title": "qfaos_doc.method"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "文档对象的全局唯一标识符",
+            "name": "id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档展示标题",
+            "name": "title",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档所属分组",
+            "name": "group",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "0",
+            "description": "分组内排序权重",
+            "name": "order",
+            "required": false,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": "''",
+            "description": "对象摘要说明",
+            "name": "summary",
+            "required": false,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "False",
+            "description": "是否导出到项目根目录 __init__.py",
+            "name": "root_export",
+            "required": false,
+            "type_repr": "bool"
+          },
+          {
+            "default_repr": "None",
+            "description": "导出到项目根目录时使用的名称",
+            "name": "root_export_name",
+            "required": false,
+            "type_repr": "str | None"
+          },
+          {
+            "default_repr": "()",
+            "description": "可选的示例代码片段列表",
+            "name": "examples",
+            "required": false,
+            "type_repr": "tuple[str, ...]"
+          }
+        ],
+        "return_description": "一个用于标记公开函数文档的装饰器",
+        "return_type_repr": "collections.abc.Callable[[~F], ~F]",
+        "signature": "(self, *, id: \"Annotated[str, Field(description='文档对象的全局唯一标识符')]\", title: \"Annotated[str, Field(description='文档展示标题')]\", group: \"Annotated[str, Field(description='文档所属分组')]\", order: \"Annotated[int, Field(description='分组内排序权重')]\" = 0, summary: \"Annotated[str, Field(description='对象摘要说明')]\" = '', root_export: \"Annotated[bool, Field(description='是否导出到项目根目录 __init__.py')]\" = False, root_export_name: \"Annotated[str | None, Field(description='导出到项目根目录时使用的名称')]\" = None, examples: \"Annotated[tuple[str, ...], Field(description='可选的示例代码片段列表')]\" = ()) -> \"Annotated[Callable[[F], F], Field(description='一个用于标记公开函数文档的装饰器')]\""
+      },
+      "docstring": "显式标记普通函数 API。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_doc.function",
+      "import_path": "src.domain.doc_decorators.qfaos_doc.function",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.domain.doc_decorators",
+      "order": 13,
+      "qualname": "QFAOSDocNamespace.function",
+      "root_export_name": null,
+      "summary": "显式标记普通函数 API。",
+      "title": "qfaos_doc.function"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "文档对象的全局唯一标识符",
+            "name": "id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档展示标题",
+            "name": "title",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档所属分组",
+            "name": "group",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "0",
+            "description": "分组内排序权重",
+            "name": "order",
+            "required": false,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": "''",
+            "description": "对象摘要说明",
+            "name": "summary",
+            "required": false,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "False",
+            "description": "是否导出到项目根目录 __init__.py",
+            "name": "root_export",
+            "required": false,
+            "type_repr": "bool"
+          },
+          {
+            "default_repr": "None",
+            "description": "导出到项目根目录时使用的名称",
+            "name": "root_export_name",
+            "required": false,
+            "type_repr": "str | None"
+          }
+        ],
+        "return_description": "一个用于标记配置模型文档的装饰器",
+        "return_type_repr": "collections.abc.Callable[[~C], ~C]",
+        "signature": "(self, *, id: \"Annotated[str, Field(description='文档对象的全局唯一标识符')]\", title: \"Annotated[str, Field(description='文档展示标题')]\", group: \"Annotated[str, Field(description='文档所属分组')]\", order: \"Annotated[int, Field(description='分组内排序权重')]\" = 0, summary: \"Annotated[str, Field(description='对象摘要说明')]\" = '', root_export: \"Annotated[bool, Field(description='是否导出到项目根目录 __init__.py')]\" = False, root_export_name: \"Annotated[str | None, Field(description='导出到项目根目录时使用的名称')]\" = None) -> \"Annotated[Callable[[C], C], Field(description='一个用于标记配置模型文档的装饰器')]\""
+      },
+      "docstring": "显式标记配置模型文档。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_doc.config",
+      "import_path": "src.domain.doc_decorators.qfaos_doc.config",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.domain.doc_decorators",
+      "order": 14,
+      "qualname": "QFAOSDocNamespace.config",
+      "root_export_name": null,
+      "summary": "显式标记配置模型文档。",
+      "title": "qfaos_doc.config"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "文档对象的全局唯一标识符",
+            "name": "id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档展示标题",
+            "name": "title",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "文档所属分组",
+            "name": "group",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "0",
+            "description": "分组内排序权重",
+            "name": "order",
+            "required": false,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": "''",
+            "description": "对象摘要说明",
+            "name": "summary",
+            "required": false,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "False",
+            "description": "是否导出到项目根目录 __init__.py",
+            "name": "root_export",
+            "required": false,
+            "type_repr": "bool"
+          },
+          {
+            "default_repr": "None",
+            "description": "导出到项目根目录时使用的名称",
+            "name": "root_export_name",
+            "required": false,
+            "type_repr": "str | None"
+          },
+          {
+            "default_repr": "None",
+            "description": "强制指定文档中的导入路径",
+            "name": "import_path_override",
+            "required": false,
+            "type_repr": "str | None"
+          },
+          {
+            "default_repr": "()",
+            "description": "可选的示例代码片段列表",
+            "name": "examples",
+            "required": false,
+            "type_repr": "tuple[str, ...]"
+          }
+        ],
+        "return_description": "一个用于标记修饰器 API 文档的装饰器",
+        "return_type_repr": "collections.abc.Callable[[~F], ~F]",
+        "signature": "(self, *, id: \"Annotated[str, Field(description='文档对象的全局唯一标识符')]\", title: \"Annotated[str, Field(description='文档展示标题')]\", group: \"Annotated[str, Field(description='文档所属分组')]\", order: \"Annotated[int, Field(description='分组内排序权重')]\" = 0, summary: \"Annotated[str, Field(description='对象摘要说明')]\" = '', root_export: \"Annotated[bool, Field(description='是否导出到项目根目录 __init__.py')]\" = False, root_export_name: \"Annotated[str | None, Field(description='导出到项目根目录时使用的名称')]\" = None, import_path_override: \"Annotated[str | None, Field(description='强制指定文档中的导入路径')]\" = None, examples: \"Annotated[tuple[str, ...], Field(description='可选的示例代码片段列表')]\" = ()) -> \"Annotated[Callable[[F], F], Field(description='一个用于标记修饰器 API 文档的装饰器')]\""
+      },
+      "docstring": "显式标记修饰器 API 本身。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_doc.decorator",
+      "import_path": "src.domain.doc_decorators.qfaos_doc.decorator",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.domain.doc_decorators",
+      "order": 15,
+      "qualname": "QFAOSDocNamespace.decorator",
+      "root_export_name": null,
+      "summary": "显式标记修饰器 API 本身。",
+      "title": "qfaos_doc.decorator"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "工具能力的唯一标识符",
+            "name": "id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "'tool'",
+            "description": "能力所属域，默认值为 tool",
+            "name": "domain",
+            "required": false,
+            "type_repr": "str"
+          }
+        ],
+        "return_description": "一个把目标函数标记为 QFAOS 工具能力的装饰器",
+        "return_type_repr": "Callable[[~F], ~F]",
+        "signature": "(id: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='工具能力的唯一标识符', metadata=[MinLen(min_length=1)])], domain: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='能力所属域，默认值为 tool')] = 'tool') -> Annotated[Callable[[~F], ~F], FieldInfo(annotation=NoneType, required=True, description='一个把目标函数标记为 QFAOS 工具能力的装饰器')]"
+      },
+      "docstring": "[Domain Decorator] 标记函数为一个特定能力 (Capability)。\n\n设计意图：\n解耦具体业务逻辑与编排引擎。被此装饰器标记的函数在被 `SkillHub` 扫描时,\n会自动推导出对应的 `CapabilityDescription`。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "qfaos_pytool",
+      "import_path": "src.domain.decorators.qfaos_pytool",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": true
+      },
+      "methods": [],
+      "module_path": "src.domain.decorators",
+      "order": 20,
+      "qualname": "qfaos_pytool",
+      "root_export_name": "qfaos_pytool",
+      "summary": "把一个函数标记为可注册的 QFAOS 工具能力。",
+      "title": "qfaos_pytool"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "工具的唯一标识符",
+            "name": "tool_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "'tool'",
+            "description": "工具的域，默认值为 'tool'",
+            "name": "domain",
+            "required": false,
+            "type_repr": "str"
+          }
+        ],
+        "return_description": "一个把目标函数注册为 QFAOS 工具的装饰器",
+        "return_type_repr": "collections.abc.Callable[[collections.abc.Callable[..., object]], collections.abc.Callable[..., object]]",
+        "signature": "(self, tool_id: \"Annotated[str, Field(min_length=1, description='工具的唯一标识符')]\", domain: 'Annotated[str, Field(description=\"工具的域，默认值为 \\'tool\\'\")]' = 'tool') -> \"Annotated[Callable[[Callable[..., object]], Callable[..., object]], Field(description='一个把目标函数注册为 QFAOS 工具的装饰器')]\""
+      },
+      "docstring": "[推荐接口] 装饰即注册：将一个函数标记为工具并自动注册到 QFAOS。\n\n该装饰器集成了元数据推导、运行时校验与自动化注册，是定义自定义工具的最佳实践。\n\nArgs:\n    tool_id: 工具的唯一 ID，将作为大模型调用的标识。\n    \nReturns:\n    Callable: 装饰器函数。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "QFAOS.pytool",
+      "import_path": "src.qfaos.qfaos.QFAOS.pytool",
+      "kind": "decorator_api",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 21,
+      "qualname": "QFAOS.pytool",
+      "root_export_name": null,
+      "summary": "装饰即注册，把一个函数注册成当前 QFAOS 实例可用的工具能力。",
+      "title": "QFAOS.pytool"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "包含 @qfaos_pytool 装饰方法的类实例",
+            "name": "instance",
+            "required": true,
+            "type_repr": "object"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, instance: \"Annotated[object, Field(description='包含 @qfaos_pytool 装饰方法的类实例')]\") -> 'None'"
+      },
+      "docstring": "[推荐接口] 实例注册：自动扫描并注册类实例中所有被 @qfaos_pytool 装饰的方法。\n\n适用于将多个相关工具组织在同一个类中的场景。\n\nArgs:\n    instance: 目标类实例。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "QFAOS.register_pytool_instance",
+      "import_path": "src.qfaos.qfaos.QFAOS.register_pytool_instance",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 22,
+      "qualname": "QFAOS.register_pytool_instance",
+      "root_export_name": null,
+      "summary": "扫描类实例中被 qfaos_pytool 标记的方法并注册为工具。",
+      "title": "register_pytool_instance"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "已被 @qfaos_pytool 标记过的工具函数",
+            "name": "func",
+            "required": true,
+            "type_repr": "collections.abc.Callable[..., object]"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, func: \"Annotated[Callable[..., object], Field(description='已被 @qfaos_pytool 标记过的工具函数')]\") -> 'None'"
+      },
+      "docstring": "注册一个工具函数。\n\n该函数会被转换成 SkillHub 兼容的 PyTool 协议对象。\n自动从函数的 @qfaos_pytool 标记中提取工具 ID。\n\nArgs:\n    func: 目标函数，必须先经过 @qfaos_pytool 装饰。\n    \nRaises:\n    QFAInvalidConfigError: 当函数未经过标记时抛出。",
+      "examples": [],
+      "fields": [],
+      "group": "修饰器与注册入口",
+      "id": "QFAOS.register_pytool",
+      "import_path": "src.qfaos.qfaos.QFAOS.register_pytool",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 23,
+      "qualname": "QFAOS.register_pytool",
+      "root_export_name": null,
+      "summary": "注册一个已被 qfaos_pytool 标记过的工具函数。",
+      "title": "register_pytool"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "runtime_context",
+            "required": true,
+            "type_repr": "src.orchestration_engine.context.runtime_context.RuntimeContext"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "skill_hub",
+            "required": true,
+            "type_repr": "src.skill_hub.exports.SkillHubExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "storage_memory",
+            "required": true,
+            "type_repr": "src.storage_memory.exports.StorageMemoryExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "model_router",
+            "required": true,
+            "type_repr": "src.model_provider.exports.ModelProviderExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "channel_gateway",
+            "required": true,
+            "type_repr": "src.channel_gateway.exports.ChannelGatewayExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "observability",
+            "required": true,
+            "type_repr": "src.observability_hub.exports.ObservabilityHubExports"
+          },
+          {
+            "default_repr": "None",
+            "description": "",
+            "name": "repair_config",
+            "required": false,
+            "type_repr": "src.qfaos.config.model.ModelRepairConfig | None"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, *, runtime_context: src.orchestration_engine.context.runtime_context.RuntimeContext, skill_hub: src.skill_hub.exports.SkillHubExports, storage_memory: src.storage_memory.exports.StorageMemoryExports, model_router: src.model_provider.exports.ModelProviderExports, channel_gateway: src.channel_gateway.exports.ChannelGatewayExports, observability: src.observability_hub.exports.ObservabilityHubExports, repair_config: src.qfaos.config.model.ModelRepairConfig | None = None) -> None"
+      },
+      "docstring": "编排层默认会话上下文实现。",
+      "examples": [],
+      "fields": [],
+      "group": "执行上下文",
+      "id": "SessionExecutionContext",
+      "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext",
+      "kind": "class",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "要修改配置的模型名",
+                "name": "model_name",
+                "required": true,
+                "type_repr": "str"
+              },
+              {
+                "default_repr": null,
+                "description": "新的运行时模型配置对象",
+                "name": "config",
+                "required": true,
+                "type_repr": "src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig"
+              }
+            ],
+            "return_description": "是否成功更新运行时模型配置",
+            "return_type_repr": "bool",
+            "signature": "(self, model_name: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='要修改配置的模型名')], config: Annotated[src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig, FieldInfo(annotation=NoneType, required=True, description='新的运行时模型配置对象')]) -> Annotated[bool, FieldInfo(annotation=NoneType, required=True, description='是否成功更新运行时模型配置')]"
+          },
+          "docstring": "OE-P0-07: 修改运行时模型配置。",
+          "examples": [],
+          "fields": [],
+          "group": "执行上下文",
+          "id": "SessionExecutionContext.set_model_config",
+          "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext.set_model_config",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.orchestration_engine.context.execution_context",
+          "order": 21,
+          "qualname": "SessionExecutionContext.set_model_config",
+          "root_export_name": null,
+          "summary": "修改当前会话中的运行时模型配置。",
+          "title": "set_model_config"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "要调用的模型名称",
+                "name": "model_name",
+                "required": true,
+                "type_repr": "str"
+              },
+              {
+                "default_repr": null,
+                "description": "用户提示词，或工具执行结果列表，或“工具结果 + 用户追问”组合",
+                "name": "prompt",
+                "required": true,
+                "type_repr": "str | list[src.domain.orchestration.ToolExecutionResult] | tuple[list[src.domain.orchestration.ToolExecutionResult], str]"
+              },
+              {
+                "default_repr": "None",
+                "description": "可选的结构化输出模型",
+                "name": "output_model",
+                "required": false,
+                "type_repr": "type[pydantic.main.BaseModel] | None"
+              },
+              {
+                "default_repr": "None",
+                "description": "允许本次调用使用的工具能力 ID 列表",
+                "name": "ability_ids",
+                "required": false,
+                "type_repr": "list[str] | None"
+              },
+              {
+                "default_repr": "False",
+                "description": "是否允许当前会话下的全部工具参与本次调用",
+                "name": "all_tools",
+                "required": false,
+                "type_repr": "bool"
+              },
+              {
+                "default_repr": "100",
+                "description": "自动工具调用循环的最大轮数",
+                "name": "max_iterations",
+                "required": false,
+                "type_repr": "int"
+              },
+              {
+                "default_repr": "None",
+                "description": "工具调用拦截器，返回 False 时只返回工具调用计划而不自动执行",
+                "name": "tool_call_interceptor",
+                "required": false,
+                "type_repr": "collections.abc.Callable[[list[src.domain.models.ToolCallRequest]], bool] | None"
+              },
+              {
+                "default_repr": "None",
+                "description": "可选的模型出错修复配置，未传则使用会话默认配置",
+                "name": "repair_config",
+                "required": false,
+                "type_repr": "src.qfaos.config.model.ModelRepairConfig | None"
+              }
+            ],
+            "return_description": "模型执行输出结果",
+            "return_type_repr": "src.domain.models.ModelResponse",
+            "signature": "(self, model_name: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='要调用的模型名称')], prompt: Annotated[str | list[src.domain.orchestration.ToolExecutionResult] | tuple[list[src.domain.orchestration.ToolExecutionResult], str], FieldInfo(annotation=NoneType, required=True, description='用户提示词，或工具执行结果列表，或“工具结果 + 用户追问”组合')], output_model: Annotated[type[pydantic.main.BaseModel] | None, FieldInfo(annotation=NoneType, required=True, description='可选的结构化输出模型')] = None, ability_ids: Annotated[list[str] | None, FieldInfo(annotation=NoneType, required=True, description='允许本次调用使用的工具能力 ID 列表')] = None, all_tools: Annotated[bool, FieldInfo(annotation=NoneType, required=True, description='是否允许当前会话下的全部工具参与本次调用')] = False, max_iterations: Annotated[int, FieldInfo(annotation=NoneType, required=True, description='自动工具调用循环的最大轮数')] = 100, tool_call_interceptor: Annotated[collections.abc.Callable[[list[src.domain.models.ToolCallRequest]], bool] | None, FieldInfo(annotation=NoneType, required=True, description='工具调用拦截器，返回 False 时只返回工具调用计划而不自动执行')] = None, repair_config: Annotated[src.qfaos.config.model.ModelRepairConfig | None, FieldInfo(annotation=NoneType, required=True, description='可选的模型出错修复配置，未传则使用会话默认配置')] = None) -> Annotated[src.domain.models.ModelResponse, FieldInfo(annotation=NoneType, required=True, description='模型执行输出结果')]"
+          },
+          "docstring": "向指定模型发起一次带上下文的推理请求。\n\n支持自动工具调用循环、结构化输出约束以及自定义修复策略。",
+          "examples": [],
+          "fields": [],
+          "group": "执行上下文",
+          "id": "SessionExecutionContext.model_ask",
+          "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext.model_ask",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.orchestration_engine.context.execution_context",
+          "order": 22,
+          "qualname": "SessionExecutionContext.model_ask",
+          "root_export_name": null,
+          "summary": "向指定模型发起一次带上下文的推理请求。",
+          "title": "model_ask"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "兼容参数，当前发送目标仍取决于当前事件渠道",
+                "name": "_channel",
+                "required": true,
+                "type_repr": "src.qfaos.config.channel.Channel"
+              },
+              {
+                "default_repr": null,
+                "description": "要发送的文本内容",
+                "name": "text",
+                "required": true,
+                "type_repr": "str"
+              }
+            ],
+            "return_description": "消息是否发送成功",
+            "return_type_repr": "bool",
+            "signature": "(self, _channel: Annotated[src.qfaos.config.channel.Channel, FieldInfo(annotation=NoneType, required=True, description='兼容参数，当前发送目标仍取决于当前事件渠道')], text: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='要发送的文本内容')]) -> Annotated[bool, FieldInfo(annotation=NoneType, required=True, description='消息是否发送成功')]"
+          },
+          "docstring": "向当前事件绑定的目标渠道发送文本消息。",
+          "examples": [],
+          "fields": [],
+          "group": "执行上下文",
+          "id": "SessionExecutionContext.send_message",
+          "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext.send_message",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.orchestration_engine.context.execution_context",
+          "order": 23,
+          "qualname": "SessionExecutionContext.send_message",
+          "root_export_name": null,
+          "summary": "向当前事件绑定的目标渠道发送文本消息。",
+          "title": "send_message"
+        }
+      ],
+      "module_path": "src.orchestration_engine.context.execution_context",
+      "order": 20,
+      "qualname": "SessionExecutionContext",
+      "root_export_name": null,
+      "summary": "业务编排中最常用的会话级执行上下文门面。",
+      "title": "SessionExecutionContext"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "要修改配置的模型名",
+            "name": "model_name",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "新的运行时模型配置对象",
+            "name": "config",
+            "required": true,
+            "type_repr": "src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig"
+          }
+        ],
+        "return_description": "是否成功更新运行时模型配置",
+        "return_type_repr": "bool",
+        "signature": "(self, model_name: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='要修改配置的模型名')], config: Annotated[src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig, FieldInfo(annotation=NoneType, required=True, description='新的运行时模型配置对象')]) -> Annotated[bool, FieldInfo(annotation=NoneType, required=True, description='是否成功更新运行时模型配置')]"
+      },
+      "docstring": "OE-P0-07: 修改运行时模型配置。",
+      "examples": [],
+      "fields": [],
+      "group": "执行上下文",
+      "id": "SessionExecutionContext.set_model_config",
+      "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext.set_model_config",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.orchestration_engine.context.execution_context",
+      "order": 21,
+      "qualname": "SessionExecutionContext.set_model_config",
+      "root_export_name": null,
+      "summary": "修改当前会话中的运行时模型配置。",
+      "title": "set_model_config"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "要调用的模型名称",
+            "name": "model_name",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "用户提示词，或工具执行结果列表，或“工具结果 + 用户追问”组合",
+            "name": "prompt",
+            "required": true,
+            "type_repr": "str | list[src.domain.orchestration.ToolExecutionResult] | tuple[list[src.domain.orchestration.ToolExecutionResult], str]"
+          },
+          {
+            "default_repr": "None",
+            "description": "可选的结构化输出模型",
+            "name": "output_model",
+            "required": false,
+            "type_repr": "type[pydantic.main.BaseModel] | None"
+          },
+          {
+            "default_repr": "None",
+            "description": "允许本次调用使用的工具能力 ID 列表",
+            "name": "ability_ids",
+            "required": false,
+            "type_repr": "list[str] | None"
+          },
+          {
+            "default_repr": "False",
+            "description": "是否允许当前会话下的全部工具参与本次调用",
+            "name": "all_tools",
+            "required": false,
+            "type_repr": "bool"
+          },
+          {
+            "default_repr": "100",
+            "description": "自动工具调用循环的最大轮数",
+            "name": "max_iterations",
+            "required": false,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": "None",
+            "description": "工具调用拦截器，返回 False 时只返回工具调用计划而不自动执行",
+            "name": "tool_call_interceptor",
+            "required": false,
+            "type_repr": "collections.abc.Callable[[list[src.domain.models.ToolCallRequest]], bool] | None"
+          },
+          {
+            "default_repr": "None",
+            "description": "可选的模型出错修复配置，未传则使用会话默认配置",
+            "name": "repair_config",
+            "required": false,
+            "type_repr": "src.qfaos.config.model.ModelRepairConfig | None"
+          }
+        ],
+        "return_description": "模型执行输出结果",
+        "return_type_repr": "src.domain.models.ModelResponse",
+        "signature": "(self, model_name: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='要调用的模型名称')], prompt: Annotated[str | list[src.domain.orchestration.ToolExecutionResult] | tuple[list[src.domain.orchestration.ToolExecutionResult], str], FieldInfo(annotation=NoneType, required=True, description='用户提示词，或工具执行结果列表，或“工具结果 + 用户追问”组合')], output_model: Annotated[type[pydantic.main.BaseModel] | None, FieldInfo(annotation=NoneType, required=True, description='可选的结构化输出模型')] = None, ability_ids: Annotated[list[str] | None, FieldInfo(annotation=NoneType, required=True, description='允许本次调用使用的工具能力 ID 列表')] = None, all_tools: Annotated[bool, FieldInfo(annotation=NoneType, required=True, description='是否允许当前会话下的全部工具参与本次调用')] = False, max_iterations: Annotated[int, FieldInfo(annotation=NoneType, required=True, description='自动工具调用循环的最大轮数')] = 100, tool_call_interceptor: Annotated[collections.abc.Callable[[list[src.domain.models.ToolCallRequest]], bool] | None, FieldInfo(annotation=NoneType, required=True, description='工具调用拦截器，返回 False 时只返回工具调用计划而不自动执行')] = None, repair_config: Annotated[src.qfaos.config.model.ModelRepairConfig | None, FieldInfo(annotation=NoneType, required=True, description='可选的模型出错修复配置，未传则使用会话默认配置')] = None) -> Annotated[src.domain.models.ModelResponse, FieldInfo(annotation=NoneType, required=True, description='模型执行输出结果')]"
+      },
+      "docstring": "向指定模型发起一次带上下文的推理请求。\n\n支持自动工具调用循环、结构化输出约束以及自定义修复策略。",
+      "examples": [],
+      "fields": [],
+      "group": "执行上下文",
+      "id": "SessionExecutionContext.model_ask",
+      "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext.model_ask",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.orchestration_engine.context.execution_context",
+      "order": 22,
+      "qualname": "SessionExecutionContext.model_ask",
+      "root_export_name": null,
+      "summary": "向指定模型发起一次带上下文的推理请求。",
+      "title": "model_ask"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "兼容参数，当前发送目标仍取决于当前事件渠道",
+            "name": "_channel",
+            "required": true,
+            "type_repr": "src.qfaos.config.channel.Channel"
+          },
+          {
+            "default_repr": null,
+            "description": "要发送的文本内容",
+            "name": "text",
+            "required": true,
+            "type_repr": "str"
+          }
+        ],
+        "return_description": "消息是否发送成功",
+        "return_type_repr": "bool",
+        "signature": "(self, _channel: Annotated[src.qfaos.config.channel.Channel, FieldInfo(annotation=NoneType, required=True, description='兼容参数，当前发送目标仍取决于当前事件渠道')], text: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='要发送的文本内容')]) -> Annotated[bool, FieldInfo(annotation=NoneType, required=True, description='消息是否发送成功')]"
+      },
+      "docstring": "向当前事件绑定的目标渠道发送文本消息。",
+      "examples": [],
+      "fields": [],
+      "group": "执行上下文",
+      "id": "SessionExecutionContext.send_message",
+      "import_path": "src.orchestration_engine.context.execution_context.SessionExecutionContext.send_message",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.orchestration_engine.context.execution_context",
+      "order": 23,
+      "qualname": "SessionExecutionContext.send_message",
+      "root_export_name": null,
+      "summary": "向当前事件绑定的目标渠道发送文本消息。",
+      "title": "send_message"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "state_manager",
+            "required": true,
+            "type_repr": "src.orchestration_engine.context.state_context_manager.StateContextManager"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "skill_hub",
+            "required": true,
+            "type_repr": "src.skill_hub.exports.SkillHubExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "storage_memory",
+            "required": true,
+            "type_repr": "src.storage_memory.exports.StorageMemoryExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "model_router",
+            "required": true,
+            "type_repr": "src.model_provider.exports.ModelProviderExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "channel_gateway",
+            "required": true,
+            "type_repr": "src.channel_gateway.exports.ChannelGatewayExports"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "observability",
+            "required": true,
+            "type_repr": "src.observability_hub.exports.ObservabilityHubExports"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, *, state_manager: src.orchestration_engine.context.state_context_manager.StateContextManager, skill_hub: src.skill_hub.exports.SkillHubExports, storage_memory: src.storage_memory.exports.StorageMemoryExports, model_router: src.model_provider.exports.ModelProviderExports, channel_gateway: src.channel_gateway.exports.ChannelGatewayExports, observability: src.observability_hub.exports.ObservabilityHubExports) -> None"
+      },
+      "docstring": "编排层事件级上下文实现。",
+      "examples": [],
+      "fields": [],
+      "group": "执行上下文",
+      "id": "ExecutionContext",
+      "import_path": "src.orchestration_engine.context.execution_context.ExecutionContext",
+      "kind": "class",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "业务逻辑 ID",
+                "name": "logic_id",
+                "required": true,
+                "type_repr": "str"
+              },
+              {
+                "default_repr": null,
+                "description": "会话 ID",
+                "name": "session_id",
+                "required": true,
+                "type_repr": "str"
+              }
+            ],
+            "return_description": "与给定逻辑会话绑定的 SessionExecutionContext",
+            "return_type_repr": "src.orchestration_engine.context.execution_context.SessionExecutionContext",
+            "signature": "(self, logic_id: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='业务逻辑 ID')], session_id: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='会话 ID')]) -> Annotated[src.orchestration_engine.context.execution_context.SessionExecutionContext, FieldInfo(annotation=NoneType, required=True, description='与给定逻辑会话绑定的 SessionExecutionContext')]"
+          },
+          "docstring": "获取指定逻辑会话的执行上下文门面。\n\nArgs:\n    logic_id: 业务逻辑 ID。\n    session_id: 会话分区键。",
+          "examples": [],
+          "fields": [],
+          "group": "执行上下文",
+          "id": "ExecutionContext.get_session_ctx",
+          "import_path": "src.orchestration_engine.context.execution_context.ExecutionContext.get_session_ctx",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.orchestration_engine.context.execution_context",
+          "order": 31,
+          "qualname": "ExecutionContext.get_session_ctx",
+          "root_export_name": null,
+          "summary": "获取指定逻辑 ID 与会话 ID 对应的会话级执行上下文。",
+          "title": "get_session_ctx"
+        }
+      ],
+      "module_path": "src.orchestration_engine.context.execution_context",
+      "order": 30,
+      "qualname": "ExecutionContext",
+      "root_export_name": null,
+      "summary": "事件级上下文门面，用于获取会话级执行上下文。",
+      "title": "ExecutionContext"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "业务逻辑 ID",
+            "name": "logic_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "会话 ID",
+            "name": "session_id",
+            "required": true,
+            "type_repr": "str"
+          }
+        ],
+        "return_description": "与给定逻辑会话绑定的 SessionExecutionContext",
+        "return_type_repr": "src.orchestration_engine.context.execution_context.SessionExecutionContext",
+        "signature": "(self, logic_id: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='业务逻辑 ID')], session_id: Annotated[str, FieldInfo(annotation=NoneType, required=True, description='会话 ID')]) -> Annotated[src.orchestration_engine.context.execution_context.SessionExecutionContext, FieldInfo(annotation=NoneType, required=True, description='与给定逻辑会话绑定的 SessionExecutionContext')]"
+      },
+      "docstring": "获取指定逻辑会话的执行上下文门面。\n\nArgs:\n    logic_id: 业务逻辑 ID。\n    session_id: 会话分区键。",
+      "examples": [],
+      "fields": [],
+      "group": "执行上下文",
+      "id": "ExecutionContext.get_session_ctx",
+      "import_path": "src.orchestration_engine.context.execution_context.ExecutionContext.get_session_ctx",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.orchestration_engine.context.execution_context",
+      "order": 31,
+      "qualname": "ExecutionContext.get_session_ctx",
+      "root_export_name": null,
+      "summary": "获取指定逻辑 ID 与会话 ID 对应的会话级执行上下文。",
+      "title": "get_session_ctx"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "trace_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "logic_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "session_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "load_context_token_count",
+            "required": true,
+            "type_repr": "int"
+          },
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "event",
+            "required": true,
+            "type_repr": "src.domain.events.UniversalEvent"
+          },
+          {
+            "default_repr": "<factory>",
+            "description": "",
+            "name": "memory",
+            "required": false,
+            "type_repr": "src.domain.context.RuntimeMemorySnapshot"
+          },
+          {
+            "default_repr": "<factory>",
+            "description": "",
+            "name": "state",
+            "required": false,
+            "type_repr": "dict[str, Serializable]"
+          },
+          {
+            "default_repr": "<factory>",
+            "description": "",
+            "name": "model_configs",
+            "required": false,
+            "type_repr": "dict[str, src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig]"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, trace_id: str, logic_id: str, session_id: str, load_context_token_count: int, event: src.domain.events.UniversalEvent, memory: src.domain.context.RuntimeMemorySnapshot = <factory>, state: dict[str, Serializable] = <factory>, model_configs: dict[str, src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig] = <factory>) -> None"
+      },
+      "docstring": "编排引擎执行时的运行时上下文 (Runtime Context)。\n\n设计意图：\n贯穿 Agent 单次执行生命周期的状态容器，承载了追踪信息、业务标识以及运行期动态数据。\n该类仅持有持久化相关的纯数据对象。\n\nAttributes:\n    trace_id (str): 全链路追踪 ID。\n    logic_id (str): 业务逻辑 ID (Agent ID)。\n    session_id (str): 会话 ID。\n    event (UniversalEvent): 触发本次执行的原始事件。\n    memory (RuntimeMemorySnapshot): 历史记忆数据的只读视图快照。\n    state (dict[str, Serializable]): 动态状态变量容器。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "",
+          "name": "trace_id",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "",
+          "name": "logic_id",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "",
+          "name": "session_id",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "",
+          "name": "load_context_token_count",
+          "required": true,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": null,
+          "description": "",
+          "name": "event",
+          "required": true,
+          "type_repr": "src.domain.events.UniversalEvent"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "",
+          "name": "memory",
+          "required": false,
+          "type_repr": "src.domain.context.RuntimeMemorySnapshot"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "",
+          "name": "state",
+          "required": false,
+          "type_repr": "dict[str, Serializable]"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "",
+          "name": "model_configs",
+          "required": false,
+          "type_repr": "dict[str, src.qfaos.config.model.litellm.LitellmMinimaxConfig | src.qfaos.config.model.litellm.LitellmCustomConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig | src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig]"
+        }
+      ],
+      "group": "执行上下文",
+      "id": "RuntimeContext",
+      "import_path": "src.orchestration_engine.context.runtime_context.RuntimeContext",
+      "kind": "class",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.orchestration_engine.context.runtime_context",
+      "order": 40,
+      "qualname": "RuntimeContext",
+      "root_export_name": null,
+      "summary": "编排引擎执行时的运行时上下文数据容器。",
+      "title": "RuntimeContext"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "QFAOS 的完整配置对象",
+            "name": "_config",
+            "required": true,
+            "type_repr": "src.qfaos.config.QFAConfig"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": null,
+        "signature": "(self, _config: \"Annotated[Config.QFAConfig, Field(description='QFAOS 的完整配置对象')]\")"
+      },
+      "docstring": "QFAOS SDK 的核心入口类。\n\n负责协调渠道（Channel）、模型（Model）、工具（Tool）及记忆（Memory）等组件的注册与运行。\n本类通过 Pydantic V2 的 @validate_call 提供运行时类型安全保障。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS",
+      "import_path": "src.qfaos.qfaos.QFAOS",
+      "kind": "class",
+      "metadata": {
+        "root_export": true
+      },
+      "methods": [
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "安全原语的唯一标识符",
+                "name": "primitive_id",
+                "required": true,
+                "type_repr": "str"
+              },
+              {
+                "default_repr": null,
+                "description": "原语执行的动作函数",
+                "name": "action",
+                "required": true,
+                "type_repr": "collections.abc.Callable[..., object]"
+              },
+              {
+                "default_repr": null,
+                "description": "决策是否允许执行动作的策略函数",
+                "name": "policy",
+                "required": true,
+                "type_repr": "collections.abc.Callable[..., src.skill_hub.primitives.core.PolicyDecision | tuple[src.skill_hub.primitives.core.PolicyDecision, str | None] | collections.abc.Awaitable[src.skill_hub.primitives.core.PolicyDecision | tuple[src.skill_hub.primitives.core.PolicyDecision, str | None]]]"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, primitive_id: \"Annotated[str, Field(min_length=1, description='安全原语的唯一标识符')]\", action: \"Annotated[Callable[..., object], Field(description='原语执行的动作函数')]\", policy: \"Annotated[Callable[..., PolicyResult | Awaitable[PolicyResult]], Field(description='决策是否允许执行动作的策略函数')]\") -> 'None'"
+          },
+          "docstring": "注册一个安全原语。\n\n策略函数返回 Allow/Deny/AskTicket 来控制 action 是否执行。\n\nArgs:\n    primitive_id: 原语 ID，不能为空。\n    action: 实际执行业务逻辑的函数。\n    policy: 负责安全审计与决策的函数。\n    \nRaises:\n    QFAInvalidConfigError: 当 primitive_id 为空时抛出。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.register_security_primitive",
+          "import_path": "src.qfaos.qfaos.QFAOS.register_security_primitive",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 11,
+          "qualname": "QFAOS.register_security_primitive",
+          "root_export_name": null,
+          "summary": "注册一个带策略判断的安全原语。",
+          "title": "register_security_primitive"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "用户定义的编排执行逻辑",
+                "name": "func",
+                "required": true,
+                "type_repr": "collections.abc.Callable[[src.domain.orchestration.ExecutionEvent, src.orchestration_engine.context.execution_context.ExecutionContext], collections.abc.Awaitable[None]]"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, func: \"Annotated[CustomExecutionHandler, Field(description='用户定义的编排执行逻辑')]\") -> 'None'"
+          },
+          "docstring": "[推荐接口] 注册用户自定义的编排执行逻辑。\n\n该函数将被编排引擎调用，用于处理接收到的渠道事件。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.custom_execute",
+          "import_path": "src.qfaos.qfaos.QFAOS.custom_execute",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 12,
+          "qualname": "QFAOS.custom_execute",
+          "root_export_name": null,
+          "summary": "注册用户自定义的编排执行逻辑。",
+          "title": "custom_execute"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "用于根据统一事件解析 session_id 的自定义函数",
+                "name": "resolver",
+                "required": true,
+                "type_repr": "collections.abc.Callable[[src.domain.events.UniversalEvent, str], str]"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, resolver: \"Annotated[SessionIdResolver, Field(description='用于根据统一事件解析 session_id 的自定义函数')]\") -> 'None'"
+          },
+          "docstring": "注册自定义的 session_id 解析策略。\n\n使用者可通过该接口自由决定“什么范围共享同一套上下文”：\n1. 按用户共享：返回 `actor_id`\n2. 按群/房间共享：返回 `conversation_id`\n3. 全局共享：返回常量\n4. 按业务拼接：例如 `f\"{logic_id}:{actor_id}:{conversation_id}\"`\n\nArgs:\n    resolver: 自定义的 session_id 解析函数。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.set_session_id_resolver",
+          "import_path": "src.qfaos.qfaos.QFAOS.set_session_id_resolver",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 13,
+          "qualname": "QFAOS.set_session_id_resolver",
+          "root_export_name": null,
+          "summary": "注册自定义会话 ID 解析策略。",
+          "title": "set_session_id_resolver"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "业务逻辑 ID (Actor)",
+                "name": "logic_id",
+                "required": true,
+                "type_repr": "str"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, logic_id: \"Annotated[str, Field(min_length=1, description='业务逻辑 ID (Actor)')]\") -> 'None'"
+          },
+          "docstring": "全量清理指定 Actor 的所有历史记忆记录（含热记忆、冷记忆、运行时状态）。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.delete_actor",
+          "import_path": "src.qfaos.qfaos.QFAOS.delete_actor",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 14,
+          "qualname": "QFAOS.delete_actor",
+          "root_export_name": null,
+          "summary": "删除指定逻辑 ID 的全部历史记忆数据。",
+          "title": "delete_actor"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "业务逻辑 ID",
+                "name": "logic_id",
+                "required": true,
+                "type_repr": "str"
+              },
+              {
+                "default_repr": null,
+                "description": "会话 ID",
+                "name": "session_id",
+                "required": true,
+                "type_repr": "str"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, logic_id: \"Annotated[str, Field(min_length=1, description='业务逻辑 ID')]\", session_id: \"Annotated[str, Field(min_length=1, description='会话 ID')]\") -> 'None'"
+          },
+          "docstring": "删除指定会话的所有历史记录。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.delete_session",
+          "import_path": "src.qfaos.qfaos.QFAOS.delete_session",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 15,
+          "qualname": "QFAOS.delete_session",
+          "root_export_name": null,
+          "summary": "删除指定逻辑 ID 与会话 ID 对应的历史记录。",
+          "title": "delete_session"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [],
+            "return_description": "无返回值；调用后阻塞运行编排引擎",
+            "return_type_repr": "NoneType",
+            "signature": "(self) -> \"Annotated[None, Field(description='无返回值；调用后阻塞运行编排引擎')]\""
+          },
+          "docstring": "启动 QFAOS 引擎。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.run",
+          "import_path": "src.qfaos.qfaos.QFAOS.run",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 16,
+          "qualname": "QFAOS.run",
+          "root_export_name": null,
+          "summary": "启动 QFAOS 编排引擎。",
+          "title": "run"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "要发送给 Agent 的文本内容",
+                "name": "text",
+                "required": true,
+                "type_repr": "str"
+              },
+              {
+                "default_repr": "None",
+                "description": "可选的用户 ID",
+                "name": "user_id",
+                "required": false,
+                "type_repr": "str | None"
+              },
+              {
+                "default_repr": "None",
+                "description": "可选的会话 ID",
+                "name": "conversation_id",
+                "required": false,
+                "type_repr": "str | None"
+              }
+            ],
+            "return_description": "Agent 返回的文本消息列表",
+            "return_type_repr": "list[str]",
+            "signature": "(self, text: \"Annotated[str, Field(min_length=1, description='要发送给 Agent 的文本内容')]\", user_id: \"Annotated[str | None, Field(default=None, description='可选的用户 ID')]\" = None, conversation_id: \"Annotated[str | None, Field(default=None, description='可选的会话 ID')]\" = None) -> \"Annotated[list[str], Field(description='Agent 返回的文本消息列表')]\""
+          },
+          "docstring": "[仅限 Python 渠道] 模拟用户向 Agent 发送一条消息，并同步获取 Agent 的回复。\n\n该方法常用于编写测试脚本或自动化流程。\n\nArgs:\n    text: 消息文本。\n    user_id: 模拟的用户 ID。\n    conversation_id: 模拟的会话 ID。\n    \nReturns:\n    list[str]: Agent 返回的所有文本消息。\n    \nRaises:\n    QFAInvalidConfigError: 当当前渠道不是 Python 渠道时抛出。",
+          "examples": [],
+          "fields": [],
+          "group": "核心类",
+          "id": "QFAOS.send_req",
+          "import_path": "src.qfaos.qfaos.QFAOS.send_req",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 17,
+          "qualname": "QFAOS.send_req",
+          "root_export_name": null,
+          "summary": "通过 Python 代码直接向 Agent 发送请求（仅限 Python 渠道）。",
+          "title": "send_req"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "包含 @qfaos_pytool 装饰方法的类实例",
+                "name": "instance",
+                "required": true,
+                "type_repr": "object"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, instance: \"Annotated[object, Field(description='包含 @qfaos_pytool 装饰方法的类实例')]\") -> 'None'"
+          },
+          "docstring": "[推荐接口] 实例注册：自动扫描并注册类实例中所有被 @qfaos_pytool 装饰的方法。\n\n适用于将多个相关工具组织在同一个类中的场景。\n\nArgs:\n    instance: 目标类实例。",
+          "examples": [],
+          "fields": [],
+          "group": "修饰器与注册入口",
+          "id": "QFAOS.register_pytool_instance",
+          "import_path": "src.qfaos.qfaos.QFAOS.register_pytool_instance",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 22,
+          "qualname": "QFAOS.register_pytool_instance",
+          "root_export_name": null,
+          "summary": "扫描类实例中被 qfaos_pytool 标记的方法并注册为工具。",
+          "title": "register_pytool_instance"
+        },
+        {
+          "callable_info": {
+            "input_schema": {},
+            "output_schema": {},
+            "parameters": [
+              {
+                "default_repr": null,
+                "description": "已被 @qfaos_pytool 标记过的工具函数",
+                "name": "func",
+                "required": true,
+                "type_repr": "collections.abc.Callable[..., object]"
+              }
+            ],
+            "return_description": null,
+            "return_type_repr": "NoneType",
+            "signature": "(self, func: \"Annotated[Callable[..., object], Field(description='已被 @qfaos_pytool 标记过的工具函数')]\") -> 'None'"
+          },
+          "docstring": "注册一个工具函数。\n\n该函数会被转换成 SkillHub 兼容的 PyTool 协议对象。\n自动从函数的 @qfaos_pytool 标记中提取工具 ID。\n\nArgs:\n    func: 目标函数，必须先经过 @qfaos_pytool 装饰。\n    \nRaises:\n    QFAInvalidConfigError: 当函数未经过标记时抛出。",
+          "examples": [],
+          "fields": [],
+          "group": "修饰器与注册入口",
+          "id": "QFAOS.register_pytool",
+          "import_path": "src.qfaos.qfaos.QFAOS.register_pytool",
+          "kind": "method",
+          "metadata": {
+            "root_export": false
+          },
+          "methods": [],
+          "module_path": "src.qfaos.qfaos",
+          "order": 23,
+          "qualname": "QFAOS.register_pytool",
+          "root_export_name": null,
+          "summary": "注册一个已被 qfaos_pytool 标记过的工具函数。",
+          "title": "register_pytool"
+        }
+      ],
+      "module_path": "src.qfaos.qfaos",
+      "order": 10,
+      "qualname": "QFAOS",
+      "root_export_name": "QFAOS",
+      "summary": "QFAOS SDK 的核心入口类，负责组装模型、渠道、工具、记忆和编排引擎。",
+      "title": "QFAOS"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "安全原语的唯一标识符",
+            "name": "primitive_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "原语执行的动作函数",
+            "name": "action",
+            "required": true,
+            "type_repr": "collections.abc.Callable[..., object]"
+          },
+          {
+            "default_repr": null,
+            "description": "决策是否允许执行动作的策略函数",
+            "name": "policy",
+            "required": true,
+            "type_repr": "collections.abc.Callable[..., src.skill_hub.primitives.core.PolicyDecision | tuple[src.skill_hub.primitives.core.PolicyDecision, str | None] | collections.abc.Awaitable[src.skill_hub.primitives.core.PolicyDecision | tuple[src.skill_hub.primitives.core.PolicyDecision, str | None]]]"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, primitive_id: \"Annotated[str, Field(min_length=1, description='安全原语的唯一标识符')]\", action: \"Annotated[Callable[..., object], Field(description='原语执行的动作函数')]\", policy: \"Annotated[Callable[..., PolicyResult | Awaitable[PolicyResult]], Field(description='决策是否允许执行动作的策略函数')]\") -> 'None'"
+      },
+      "docstring": "注册一个安全原语。\n\n策略函数返回 Allow/Deny/AskTicket 来控制 action 是否执行。\n\nArgs:\n    primitive_id: 原语 ID，不能为空。\n    action: 实际执行业务逻辑的函数。\n    policy: 负责安全审计与决策的函数。\n    \nRaises:\n    QFAInvalidConfigError: 当 primitive_id 为空时抛出。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.register_security_primitive",
+      "import_path": "src.qfaos.qfaos.QFAOS.register_security_primitive",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 11,
+      "qualname": "QFAOS.register_security_primitive",
+      "root_export_name": null,
+      "summary": "注册一个带策略判断的安全原语。",
+      "title": "register_security_primitive"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "用户定义的编排执行逻辑",
+            "name": "func",
+            "required": true,
+            "type_repr": "collections.abc.Callable[[src.domain.orchestration.ExecutionEvent, src.orchestration_engine.context.execution_context.ExecutionContext], collections.abc.Awaitable[None]]"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, func: \"Annotated[CustomExecutionHandler, Field(description='用户定义的编排执行逻辑')]\") -> 'None'"
+      },
+      "docstring": "[推荐接口] 注册用户自定义的编排执行逻辑。\n\n该函数将被编排引擎调用，用于处理接收到的渠道事件。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.custom_execute",
+      "import_path": "src.qfaos.qfaos.QFAOS.custom_execute",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 12,
+      "qualname": "QFAOS.custom_execute",
+      "root_export_name": null,
+      "summary": "注册用户自定义的编排执行逻辑。",
+      "title": "custom_execute"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "用于根据统一事件解析 session_id 的自定义函数",
+            "name": "resolver",
+            "required": true,
+            "type_repr": "collections.abc.Callable[[src.domain.events.UniversalEvent, str], str]"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, resolver: \"Annotated[SessionIdResolver, Field(description='用于根据统一事件解析 session_id 的自定义函数')]\") -> 'None'"
+      },
+      "docstring": "注册自定义的 session_id 解析策略。\n\n使用者可通过该接口自由决定“什么范围共享同一套上下文”：\n1. 按用户共享：返回 `actor_id`\n2. 按群/房间共享：返回 `conversation_id`\n3. 全局共享：返回常量\n4. 按业务拼接：例如 `f\"{logic_id}:{actor_id}:{conversation_id}\"`\n\nArgs:\n    resolver: 自定义的 session_id 解析函数。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.set_session_id_resolver",
+      "import_path": "src.qfaos.qfaos.QFAOS.set_session_id_resolver",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 13,
+      "qualname": "QFAOS.set_session_id_resolver",
+      "root_export_name": null,
+      "summary": "注册自定义会话 ID 解析策略。",
+      "title": "set_session_id_resolver"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "业务逻辑 ID (Actor)",
+            "name": "logic_id",
+            "required": true,
+            "type_repr": "str"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, logic_id: \"Annotated[str, Field(min_length=1, description='业务逻辑 ID (Actor)')]\") -> 'None'"
+      },
+      "docstring": "全量清理指定 Actor 的所有历史记忆记录（含热记忆、冷记忆、运行时状态）。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.delete_actor",
+      "import_path": "src.qfaos.qfaos.QFAOS.delete_actor",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 14,
+      "qualname": "QFAOS.delete_actor",
+      "root_export_name": null,
+      "summary": "删除指定逻辑 ID 的全部历史记忆数据。",
+      "title": "delete_actor"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "业务逻辑 ID",
+            "name": "logic_id",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": null,
+            "description": "会话 ID",
+            "name": "session_id",
+            "required": true,
+            "type_repr": "str"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, logic_id: \"Annotated[str, Field(min_length=1, description='业务逻辑 ID')]\", session_id: \"Annotated[str, Field(min_length=1, description='会话 ID')]\") -> 'None'"
+      },
+      "docstring": "删除指定会话的所有历史记录。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.delete_session",
+      "import_path": "src.qfaos.qfaos.QFAOS.delete_session",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 15,
+      "qualname": "QFAOS.delete_session",
+      "root_export_name": null,
+      "summary": "删除指定逻辑 ID 与会话 ID 对应的历史记录。",
+      "title": "delete_session"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [],
+        "return_description": "无返回值；调用后阻塞运行编排引擎",
+        "return_type_repr": "NoneType",
+        "signature": "(self) -> \"Annotated[None, Field(description='无返回值；调用后阻塞运行编排引擎')]\""
+      },
+      "docstring": "启动 QFAOS 引擎。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.run",
+      "import_path": "src.qfaos.qfaos.QFAOS.run",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 16,
+      "qualname": "QFAOS.run",
+      "root_export_name": null,
+      "summary": "启动 QFAOS 编排引擎。",
+      "title": "run"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "要发送给 Agent 的文本内容",
+            "name": "text",
+            "required": true,
+            "type_repr": "str"
+          },
+          {
+            "default_repr": "None",
+            "description": "可选的用户 ID",
+            "name": "user_id",
+            "required": false,
+            "type_repr": "str | None"
+          },
+          {
+            "default_repr": "None",
+            "description": "可选的会话 ID",
+            "name": "conversation_id",
+            "required": false,
+            "type_repr": "str | None"
+          }
+        ],
+        "return_description": "Agent 返回的文本消息列表",
+        "return_type_repr": "list[str]",
+        "signature": "(self, text: \"Annotated[str, Field(min_length=1, description='要发送给 Agent 的文本内容')]\", user_id: \"Annotated[str | None, Field(default=None, description='可选的用户 ID')]\" = None, conversation_id: \"Annotated[str | None, Field(default=None, description='可选的会话 ID')]\" = None) -> \"Annotated[list[str], Field(description='Agent 返回的文本消息列表')]\""
+      },
+      "docstring": "[仅限 Python 渠道] 模拟用户向 Agent 发送一条消息，并同步获取 Agent 的回复。\n\n该方法常用于编写测试脚本或自动化流程。\n\nArgs:\n    text: 消息文本。\n    user_id: 模拟的用户 ID。\n    conversation_id: 模拟的会话 ID。\n    \nReturns:\n    list[str]: Agent 返回的所有文本消息。\n    \nRaises:\n    QFAInvalidConfigError: 当当前渠道不是 Python 渠道时抛出。",
+      "examples": [],
+      "fields": [],
+      "group": "核心类",
+      "id": "QFAOS.send_req",
+      "import_path": "src.qfaos.qfaos.QFAOS.send_req",
+      "kind": "method",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.qfaos",
+      "order": 17,
+      "qualname": "QFAOS.send_req",
+      "root_export_name": null,
+      "summary": "通过 Python 代码直接向 Agent 发送请求（仅限 Python 渠道）。",
+      "title": "send_req"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "渠道配置对象，决定消息从哪里进入 QFAOS",
+            "name": "channel",
+            "required": true,
+            "type_repr": "src.qfaos.config.channel.feishu.Feishu | src.qfaos.config.channel.http.HTTP | src.qfaos.config.channel.cli.CLI | src.qfaos.config.channel.python.Python"
+          },
+          {
+            "default_repr": null,
+            "description": "模型提供商配置，决定默认模型路由与运行时模型配置",
+            "name": "model",
+            "required": true,
+            "type_repr": "src.qfaos.config.model.LitellmProvider | src.qfaos.config.model.OpenaiSdkProvider"
+          },
+          {
+            "default_repr": null,
+            "description": "记忆后端与上下文加载策略配置",
+            "name": "memory",
+            "required": true,
+            "type_repr": "src.qfaos.config.memory.backend.Memory"
+          },
+          {
+            "default_repr": null,
+            "description": "可观测性配置，当前为 JSONL 日志输出",
+            "name": "observability",
+            "required": true,
+            "type_repr": "src.qfaos.config.observability.jsonl.Jsonl"
+          },
+          {
+            "default_repr": null,
+            "description": "内置工具总开关配置",
+            "name": "tools",
+            "required": true,
+            "type_repr": "src.qfaos.config.tools.pytool.Pytool"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": null,
+        "signature": "(self, channel: Annotated[src.qfaos.config.channel.feishu.Feishu | src.qfaos.config.channel.http.HTTP | src.qfaos.config.channel.cli.CLI | src.qfaos.config.channel.python.Python, FieldInfo(annotation=NoneType, required=True, description='渠道配置对象，决定消息从哪里进入 QFAOS')], model: Annotated[src.qfaos.config.model.LitellmProvider | src.qfaos.config.model.OpenaiSdkProvider, FieldInfo(annotation=NoneType, required=True, description='模型提供商配置，决定默认模型路由与运行时模型配置')], memory: Annotated[src.qfaos.config.memory.backend.Memory, FieldInfo(annotation=NoneType, required=True, description='记忆后端与上下文加载策略配置')], observability: Annotated[src.qfaos.config.observability.jsonl.Jsonl, FieldInfo(annotation=NoneType, required=True, description='可观测性配置，当前为 JSONL 日志输出')], tools: Annotated[src.qfaos.config.tools.pytool.Pytool, FieldInfo(annotation=NoneType, required=True, description='内置工具总开关配置')])"
+      },
+      "docstring": "QFAOS 的总配置入口类。",
+      "examples": [],
+      "fields": [],
+      "group": "配置类",
+      "id": "QFAConfig",
+      "import_path": "src.qfaos.config.QFAConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": true
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config",
+      "order": 10,
+      "qualname": "QFAConfig",
+      "root_export_name": "QFAConfig",
+      "summary": "QFAOS 的总配置入口，负责聚合渠道、模型、记忆、观测与工具配置。",
+      "title": "QFAConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "本地 HTTP 调试渠道配置。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "'127.0.0.1'",
+          "description": "本地 HTTP 调试服务监听地址",
+          "name": "host",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "18080",
+          "description": "本地 HTTP 调试服务监听端口",
+          "name": "port",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "'/send'",
+          "description": "本地调试消息发送路由",
+          "name": "route",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "'local-debug-user'",
+          "description": "默认调试用户 ID",
+          "name": "default_user_id",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "60.0",
+          "description": "单次 HTTP 调试请求超时时间（秒）",
+          "name": "request_timeout_seconds",
+          "required": false,
+          "type_repr": "float"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.channel.HTTP",
+      "import_path": "src.qfaos.config.channel.http.HTTP",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.channel.http",
+      "order": 20,
+      "qualname": "HTTP",
+      "root_export_name": null,
+      "summary": "本地 HTTP 调试渠道配置。",
+      "title": "Config.channel.HTTP"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "飞书渠道配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "飞书 App ID",
+          "name": "app_id",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "飞书 App Secret",
+          "name": "app_secret",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "飞书运行模式：long_connection 或 webhook",
+          "name": "mode",
+          "required": true,
+          "type_repr": "src.qfaos.config.channel.feishu.Mode"
+        },
+        {
+          "default_repr": "None",
+          "description": "Webhook 校验 token；长连接模式下允许为空",
+          "name": "verify_token",
+          "required": false,
+          "type_repr": "str | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "Webhook 加密 key；长连接模式下允许为空",
+          "name": "encrypt_key",
+          "required": false,
+          "type_repr": "str | None"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.channel.Feishu",
+      "import_path": "src.qfaos.config.channel.feishu.Feishu",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.channel.feishu",
+      "order": 21,
+      "qualname": "Feishu",
+      "root_export_name": null,
+      "summary": "飞书渠道配置，支持长连接与 Webhook 两种模式。",
+      "title": "Config.channel.Feishu"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "LiteLLM 模型提供商配置",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "LiteLLM provider 下可用的客户端列表",
+          "name": "clients",
+          "required": true,
+          "type_repr": "list[src.qfaos.config.model.litellm.MiniMax | src.qfaos.config.model.litellm.Custom]"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.LitellmProvider",
+      "import_path": "src.qfaos.config.model.LitellmProvider",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model",
+      "order": 30,
+      "qualname": "LitellmProvider",
+      "root_export_name": null,
+      "summary": "LiteLLM 模型提供商配置。",
+      "title": "Config.model.LitellmProvider"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "OpenAI SDK 模型提供商配置",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "OpenAI SDK provider 下可用的客户端列表",
+          "name": "clients",
+          "required": true,
+          "type_repr": "list[src.qfaos.config.model.openai_sdk.Client | src.qfaos.config.model.openai_sdk.DeepSeekClient]"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.OpenaiSdkProvider",
+      "import_path": "src.qfaos.config.model.OpenaiSdkProvider",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model",
+      "order": 31,
+      "qualname": "OpenaiSdkProvider",
+      "root_export_name": null,
+      "summary": "OpenAI SDK 模型提供商配置。",
+      "title": "Config.model.OpenaiSdkProvider"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "模型出错自动修复配置参数。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "<factory>",
+          "description": "模型出错时的修复策略序列：{错误码: [(策略, 重试次数)]}",
+          "name": "repair_strategies",
+          "required": false,
+          "type_repr": "dict[src.domain.models.ModelErrorCode, list[tuple[src.domain.models.ModelRepairStrategy, int]]]"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.ModelRepairConfig",
+      "import_path": "src.qfaos.config.model.ModelRepairConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model",
+      "order": 32,
+      "qualname": "ModelRepairConfig",
+      "root_export_name": null,
+      "summary": "模型出错自动修复配置。",
+      "title": "ModelRepairConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "MiniMax LiteLLM 默认生成配置。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "0.0",
+          "description": "采样温度",
+          "name": "temperature",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "1.0",
+          "description": "Top-p 采样参数",
+          "name": "top_p",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "4096",
+          "description": "单次请求最大输出 Token 数",
+          "name": "max_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "3",
+          "description": "请求失败时的最大重试次数",
+          "name": "max_retries",
+          "required": false,
+          "type_repr": "int"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.litellm.LitellmMinimaxConfig",
+      "import_path": "src.qfaos.config.model.litellm.LitellmMinimaxConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.litellm",
+      "order": 40,
+      "qualname": "LitellmMinimaxConfig",
+      "root_export_name": null,
+      "summary": "MiniMax LiteLLM 客户端的默认生成配置。",
+      "title": "Config.model.litellm.LitellmMinimaxConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "LiteLLM MiniMax 客户端配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "MiniMax 模型名称，例如 MiniMax-Text-01",
+          "name": "model_name",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "MiniMax API Key",
+          "name": "api_key",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "'https://api.minimax.chat/v1'",
+          "description": "MiniMax Base URL",
+          "name": "base_url",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "默认生成配置",
+          "name": "cfg",
+          "required": false,
+          "type_repr": "src.qfaos.config.model.litellm.LitellmMinimaxConfig"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.litellm.MiniMax",
+      "import_path": "src.qfaos.config.model.litellm.MiniMax",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.litellm",
+      "order": 41,
+      "qualname": "MiniMax",
+      "root_export_name": null,
+      "summary": "LiteLLM MiniMax 客户端配置。",
+      "title": "Config.model.litellm.MiniMax"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "自定义 LiteLLM 默认生成配置。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "0.0",
+          "description": "采样温度",
+          "name": "temperature",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "1.0",
+          "description": "Top-p 采样参数",
+          "name": "top_p",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "4096",
+          "description": "单次请求最大输出 Token 数",
+          "name": "max_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "3",
+          "description": "请求失败时的最大重试次数",
+          "name": "max_retries",
+          "required": false,
+          "type_repr": "int"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.litellm.LitellmCustomConfig",
+      "import_path": "src.qfaos.config.model.litellm.LitellmCustomConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.litellm",
+      "order": 42,
+      "qualname": "LitellmCustomConfig",
+      "root_export_name": null,
+      "summary": "自定义 LiteLLM 客户端的默认生成配置。",
+      "title": "Config.model.litellm.LitellmCustomConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "自定义 LiteLLM 客户端配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "自定义模型名称，例如 MiniMax-Text-01",
+          "name": "model_name",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "Custom API Key",
+          "name": "api_key",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "'https://api.minimax.chat/v1'",
+          "description": "Custom Base URL",
+          "name": "base_url",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "204800",
+          "description": "上下文窗口大小",
+          "name": "max_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "0.0",
+          "description": "输入 Token 成本",
+          "name": "input_cost_per_token",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "0.0",
+          "description": "输出 Token 成本",
+          "name": "output_cost_per_token",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "默认生成配置",
+          "name": "cfg",
+          "required": false,
+          "type_repr": "src.qfaos.config.model.litellm.LitellmCustomConfig"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.litellm.Custom",
+      "import_path": "src.qfaos.config.model.litellm.Custom",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.litellm",
+      "order": 43,
+      "qualname": "Custom",
+      "root_export_name": null,
+      "summary": "自定义 LiteLLM 客户端配置。",
+      "title": "Config.model.litellm.Custom"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "OpenAI SDK 通用客户端默认生成配置。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "0.0",
+          "description": "采样温度",
+          "name": "temperature",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "1.0",
+          "description": "Top-p 采样参数",
+          "name": "top_p",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "4096",
+          "description": "单次请求最大输出 Token 数",
+          "name": "max_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "3",
+          "description": "请求失败时的最大重试次数",
+          "name": "max_retries",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "None",
+          "description": "上下文窗口大小限制",
+          "name": "max_context_tokens",
+          "required": false,
+          "type_repr": "int | None"
+        },
+        {
+          "default_repr": "4096",
+          "description": "预留输出 Token 数",
+          "name": "reserved_output_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "0.75",
+          "description": "上下文裁剪比例",
+          "name": "trim_ratio",
+          "required": false,
+          "type_repr": "float"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.OpenaiSdkClientConfig",
+      "import_path": "src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 50,
+      "qualname": "OpenaiSdkClientConfig",
+      "root_export_name": null,
+      "summary": "OpenAI SDK 通用客户端的默认生成配置。",
+      "title": "Config.model.openai_sdk.OpenaiSdkClientConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "OpenAI SDK 通用客户端配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "OpenAI 模型名称，例如 gpt-4o",
+          "name": "model_name",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "OpenAI API Key",
+          "name": "api_key",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "None",
+          "description": "OpenAI Base URL",
+          "name": "base_url",
+          "required": false,
+          "type_repr": "str | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "OpenAI Organization ID",
+          "name": "organization",
+          "required": false,
+          "type_repr": "str | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "OpenAI Project ID",
+          "name": "project",
+          "required": false,
+          "type_repr": "str | None"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "默认生成配置",
+          "name": "cfg",
+          "required": false,
+          "type_repr": "src.qfaos.config.model.openai_sdk.OpenaiSdkClientConfig"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.Client",
+      "import_path": "src.qfaos.config.model.openai_sdk.Client",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 51,
+      "qualname": "Client",
+      "root_export_name": null,
+      "summary": "OpenAI SDK 通用客户端配置。",
+      "title": "Config.model.openai_sdk.Client"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "DeepSeek thinking 模式专属配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "'enabled'",
+          "description": "是否启用 thinking 模式",
+          "name": "type",
+          "required": false,
+          "type_repr": "Literal['enabled', 'disabled']"
+        },
+        {
+          "default_repr": "None",
+          "description": "thinking 模式下的推理强度",
+          "name": "reasoning_effort",
+          "required": false,
+          "type_repr": "Optional[Literal['low', 'medium', 'high', 'max', 'xhigh']]"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.OpenaiSdkDeepseekThinkingConfig",
+      "import_path": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekThinkingConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 52,
+      "qualname": "OpenaiSdkDeepseekThinkingConfig",
+      "root_export_name": null,
+      "summary": "DeepSeek thinking 专属配置。",
+      "title": "Config.model.openai_sdk.OpenaiSdkDeepseekThinkingConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "DeepSeek 指定工具函数名称配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "指定调用的工具函数名称",
+          "name": "name",
+          "required": true,
+          "type_repr": "str"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.OpenaiSdkDeepseekNamedFunctionConfig",
+      "import_path": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekNamedFunctionConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 53,
+      "qualname": "OpenaiSdkDeepseekNamedFunctionConfig",
+      "root_export_name": null,
+      "summary": "指定调用某个工具函数时的配置。",
+      "title": "Config.model.openai_sdk.OpenaiSdkDeepseekNamedFunctionConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "DeepSeek 命名工具选择配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "'function'",
+          "description": "固定为 function，表示按函数名选择工具",
+          "name": "type",
+          "required": false,
+          "type_repr": "Literal['function']"
+        },
+        {
+          "default_repr": null,
+          "description": "被指定调用的工具函数配置",
+          "name": "function",
+          "required": true,
+          "type_repr": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekNamedFunctionConfig"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.OpenaiSdkDeepseekNamedToolChoiceConfig",
+      "import_path": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekNamedToolChoiceConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 54,
+      "qualname": "OpenaiSdkDeepseekNamedToolChoiceConfig",
+      "root_export_name": null,
+      "summary": "DeepSeek 命名工具选择配置。",
+      "title": "Config.model.openai_sdk.OpenaiSdkDeepseekNamedToolChoiceConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "DeepSeek 专属生成配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "1.0",
+          "description": "采样温度",
+          "name": "temperature",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "1.0",
+          "description": "Top-p 采样参数",
+          "name": "top_p",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "4096",
+          "description": "单次请求最大输出 Token 数",
+          "name": "max_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "3",
+          "description": "请求失败时的最大重试次数",
+          "name": "max_retries",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "None",
+          "description": "上下文窗口大小限制",
+          "name": "max_context_tokens",
+          "required": false,
+          "type_repr": "int | None"
+        },
+        {
+          "default_repr": "4096",
+          "description": "预留输出 Token 数",
+          "name": "reserved_output_tokens",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "0.75",
+          "description": "上下文裁剪比例",
+          "name": "trim_ratio",
+          "required": false,
+          "type_repr": "float"
+        },
+        {
+          "default_repr": "None",
+          "description": "DeepSeek thinking 扩展配置",
+          "name": "thinking",
+          "required": false,
+          "type_repr": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekThinkingConfig | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "频率惩罚系数",
+          "name": "frequency_penalty",
+          "required": false,
+          "type_repr": "float | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "存在惩罚系数",
+          "name": "presence_penalty",
+          "required": false,
+          "type_repr": "float | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "响应格式类型",
+          "name": "response_format_type",
+          "required": false,
+          "type_repr": "Optional[Literal['text', 'json_object']]"
+        },
+        {
+          "default_repr": "None",
+          "description": "停止词或停止词列表",
+          "name": "stop",
+          "required": false,
+          "type_repr": "str | list[str] | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "工具调用策略",
+          "name": "tool_choice",
+          "required": false,
+          "type_repr": "Union[Literal['none', 'auto', 'required'], src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekNamedToolChoiceConfig, NoneType]"
+        },
+        {
+          "default_repr": "None",
+          "description": "是否返回 token 级对数概率",
+          "name": "logprobs",
+          "required": false,
+          "type_repr": "bool | None"
+        },
+        {
+          "default_repr": "None",
+          "description": "返回前 N 个 token 对数概率",
+          "name": "top_logprobs",
+          "required": false,
+          "type_repr": "int | None"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.OpenaiSdkDeepseekConfig",
+      "import_path": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 55,
+      "qualname": "OpenaiSdkDeepseekConfig",
+      "root_export_name": null,
+      "summary": "DeepSeek 专属生成配置。",
+      "title": "Config.model.openai_sdk.OpenaiSdkDeepseekConfig"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "DeepSeek 客户端配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "DeepSeek 模型名称，例如 deepseek-v4-flash",
+          "name": "model_name",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": null,
+          "description": "DeepSeek API Key",
+          "name": "api_key",
+          "required": true,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "'https://api.deepseek.com'",
+          "description": "DeepSeek Base URL",
+          "name": "base_url",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "<factory>",
+          "description": "默认生成配置",
+          "name": "cfg",
+          "required": false,
+          "type_repr": "src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.model.openai_sdk.DeepSeekClient",
+      "import_path": "src.qfaos.config.model.openai_sdk.DeepSeekClient",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.model.openai_sdk",
+      "order": 56,
+      "qualname": "DeepSeekClient",
+      "root_export_name": null,
+      "summary": "DeepSeek 客户端配置。",
+      "title": "Config.model.openai_sdk.DeepSeekClient"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "记忆模块配置。\n\n说明：\n- `load_context_token_count` 控制 RuntimeContext 初始化时最多加载多少历史 token。\n- 该值不是单次模型窗口，而是“运行时上下文工作集上限”。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": null,
+          "description": "记忆后端：in_memory, redis 或 jsonl",
+          "name": "backend",
+          "required": true,
+          "type_repr": "src.qfaos.config.memory.backend.Backend"
+        },
+        {
+          "default_repr": "None",
+          "description": "Redis 连接地址；当 backend 为 redis 且此项为空时，回退到环境变量 REDIS_URL 或默认值",
+          "name": "redis_url",
+          "required": false,
+          "type_repr": "str | None"
+        },
+        {
+          "default_repr": "'.storage'",
+          "description": "JSONL 存储目录；当 backend 为 jsonl 或自动降级到 jsonl 时使用",
+          "name": "jsonl_storage_dir",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "1000000",
+          "description": "初始化 RuntimeContext 时允许加载的最大历史 token 数，默认 1000000",
+          "name": "load_context_token_count",
+          "required": false,
+          "type_repr": "int"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.memory.Memory",
+      "import_path": "src.qfaos.config.memory.backend.Memory",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.memory.backend",
+      "order": 60,
+      "qualname": "Memory",
+      "root_export_name": null,
+      "summary": "记忆模块配置。",
+      "title": "Config.memory.Memory"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "JSONL 格式日志观测配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "'logs'",
+          "description": "JSONL 日志目录",
+          "name": "log_dir",
+          "required": false,
+          "type_repr": "str"
+        },
+        {
+          "default_repr": "10485760",
+          "description": "单个 JSONL 文件最大字节数",
+          "name": "max_bytes",
+          "required": false,
+          "type_repr": "int"
+        },
+        {
+          "default_repr": "5",
+          "description": "JSONL 轮转备份数量",
+          "name": "backup_count",
+          "required": false,
+          "type_repr": "int"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.observability.Jsonl",
+      "import_path": "src.qfaos.config.observability.jsonl.Jsonl",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.observability.jsonl",
+      "order": 70,
+      "qualname": "Jsonl",
+      "root_export_name": null,
+      "summary": "JSONL 日志观测配置。",
+      "title": "Config.observability.Jsonl"
+    },
+    {
+      "callable_info": {
+        "input_schema": {},
+        "output_schema": {},
+        "parameters": [
+          {
+            "default_repr": null,
+            "description": "",
+            "name": "data",
+            "required": true,
+            "type_repr": "Any"
+          }
+        ],
+        "return_description": null,
+        "return_type_repr": "NoneType",
+        "signature": "(self, /, **data: 'Any') -> 'None'"
+      },
+      "docstring": "内置 Python 工具功能开关配置模型。",
+      "examples": [],
+      "fields": [
+        {
+          "default_repr": "False",
+          "description": "是否启用全部内置工具（如浏览器工具等）",
+          "name": "enable",
+          "required": false,
+          "type_repr": "bool"
+        }
+      ],
+      "group": "配置类",
+      "id": "Config.tools.Pytool",
+      "import_path": "src.qfaos.config.tools.pytool.Pytool",
+      "kind": "config_model",
+      "metadata": {
+        "root_export": false
+      },
+      "methods": [],
+      "module_path": "src.qfaos.config.tools.pytool",
+      "order": 80,
+      "qualname": "Pytool",
+      "root_export_name": null,
+      "summary": "内置 PyTool 功能开关配置。",
+      "title": "Config.tools.Pytool"
+    }
+  ],
+  "root_exports": [
+    {
+      "export_name": "qfaos_doc",
+      "import_path": "src.domain.doc_decorators.qfaos_doc"
+    },
+    {
+      "export_name": "qfaos_pytool",
+      "import_path": "src.domain.decorators.qfaos_pytool"
+    },
+    {
+      "export_name": "QFAOS",
+      "import_path": "src.qfaos.qfaos.QFAOS"
+    },
+    {
+      "export_name": "QFAConfig",
+      "import_path": "src.qfaos.config.QFAConfig"
+    }
+  ],
+  "version": 1
+}
