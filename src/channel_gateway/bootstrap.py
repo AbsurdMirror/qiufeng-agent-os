@@ -8,7 +8,7 @@ def initialize(
     observability: ObservabilityHubExports,
     host: str,
     port: int,
-    channel_config: config.channel.Feishu | config.channel.HTTP | None = None,
+    channel_config: config.channel.Feishu | config.channel.HTTP | config.channel.Python | None = None,
 ) -> ChannelGatewayExports:
     """
     渠道适配层 (Channel Gateway) 的初始化引导函数。
@@ -58,6 +58,17 @@ def initialize(
             status="initialized",
             active_channel=config.channel.Channel.HTTP,
             channel=HttpDebugChannel(channel_config, observability),
+            nonebot2=None,
+        )
+
+    if isinstance(channel_config, config.channel.Python):
+        from src.channel_gateway.channels.python.direct import DirectChannel
+
+        return ChannelGatewayExports(
+            layer="channel_gateway",
+            status="initialized",
+            active_channel=config.channel.Channel.Python,
+            channel=DirectChannel(channel_config, observability),
             nonebot2=None,
         )
 

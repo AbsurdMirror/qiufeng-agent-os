@@ -22,7 +22,7 @@ class SimpleOrchestrator(BaseOrchestrator):
     
     _logic_id: str
     _model_name: str
-    _channel_config: config.channel.Feishu | config.channel.HTTP
+    _channel_config: config.channel.Feishu | config.channel.HTTP | config.channel.Python
 
     def __init__(
         self,
@@ -30,7 +30,7 @@ class SimpleOrchestrator(BaseOrchestrator):
         execution_context: ExecutionContext,
         logic_id: str,
         model_name: str,
-        channel_config: config.channel.Feishu | config.channel.HTTP,
+        channel_config: config.channel.Feishu | config.channel.HTTP | config.channel.Python,
     ) -> None:
         self._execution_context = execution_context
         self._logic_id = logic_id

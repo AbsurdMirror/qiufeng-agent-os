@@ -441,3 +441,44 @@ class QFAOS:
         启动 QFAOS 引擎。
         """
         self.orchestration_engine.run()
+
+    @qfaos_doc.method(
+        id="QFAOS.send_req",
+        title="send_req",
+        group="核心类",
+        order=17,
+        summary="通过 Python 代码直接向 Agent 发送请求（仅限 Python 渠道）。",
+    )
+    @validate_call
+    def send_req(
+        self,
+        text: Annotated[str, Field(min_length=1, description="要发送给 Agent 的文本内容")],
+        user_id: Annotated[str | None, Field(default=None, description="可选的用户 ID")] = None,
+        conversation_id: Annotated[str | None, Field(default=None, description="可选的会话 ID")] = None,
+    ) -> Annotated[list[str], Field(description="Agent 返回的文本消息列表")]:
+        """
+        [仅限 Python 渠道] 模拟用户向 Agent 发送一条消息，并同步获取 Agent 的回复。
+        
+        该方法常用于编写测试脚本或自动化流程。
+        
+        Args:
+            text: 消息文本。
+            user_id: 模拟的用户 ID。
+            conversation_id: 模拟的会话 ID。
+            
+        Returns:
+            list[str]: Agent 返回的所有文本消息。
+            
+        Raises:
+            QFAInvalidConfigError: 当当前渠道不是 Python 渠道时抛出。
+        """
+        from src.channel_gateway.channels.python.direct import DirectChannel
+        
+        if not isinstance(self.channel_gateway.channel, DirectChannel):
+            raise errors.QFAInvalidConfigError("send_req 仅在配置为 Python 渠道时可用。")
+            
+        return self.channel_gateway.channel.inject_text(
+            text=text,
+            user_id=user_id,
+            conversation_id=conversation_id
+        )

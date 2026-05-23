@@ -23,7 +23,7 @@ from .memory import Memory
     root_export_name="QFAConfig",
 )
 class QFAConfig:
-    _channel: channel.Feishu | channel.HTTP | channel.CLI
+    _channel: channel.Feishu | channel.HTTP | channel.CLI | channel.Python
     _model: model.LitellmProvider | model.OpenaiSdkProvider
     _memory: memory.Memory
     _observability: observability.Jsonl
@@ -32,7 +32,7 @@ class QFAConfig:
     def __init__(
         self,
         channel: Annotated[
-            channel.Feishu | channel.HTTP | channel.CLI,
+            channel.Feishu | channel.HTTP | channel.CLI | channel.Python,
             Field(description="渠道配置对象，决定消息从哪里进入 QFAOS"),
         ],
         model: Annotated[
@@ -59,7 +59,7 @@ class QFAConfig:
         self._tools = tools
 
     @property
-    def channel(self) -> channel.Feishu | channel.HTTP | channel.CLI:
+    def channel(self) -> channel.Feishu | channel.HTTP | channel.CLI | channel.Python:
         return self._channel
     
     @property
