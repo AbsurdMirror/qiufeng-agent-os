@@ -9,6 +9,7 @@ from src.domain.errors import format_user_facing_error
 from pydantic import BaseModel, Field
 from src.domain.doc_decorators import qfaos_doc
 from src.domain.models import (
+    AssistantMessage,
     ModelRequest,
     ModelResponse,
     ToolCallRequest,
@@ -88,6 +89,22 @@ class SessionExecutionContext:
 
     async def append_context_block(self, block: ContextBlock) -> None:
         self.runtime_context.memory.new_blocks.append(block)
+
+    def _get_last_block(self) -> ContextBlock | None:
+        """获取当前内存（含历史与增量）中的最后一个上下文块。"""
+        memory = self.runtime_context.memory
+        if memory.new_blocks:
+            return memory.new_blocks[-1]
+        if memory.history_blocks:
+            return memory.history_blocks[-1]
+        return None
+
+    def _pop_last_block(self) -> ContextBlock | None:
+        """从增量内存中弹出最后一个块。注意：不支持从已载入的持久化历史中弹出。"""
+        memory = self.runtime_context.memory
+        if memory.new_blocks:
+            return memory.new_blocks.pop()
+        return None
 
     async def set_system_prompt(
         self,
@@ -198,6 +215,26 @@ class SessionExecutionContext:
         # 确定本次调用使用的修复配置
         active_repair_config = repair_config or self.repair_config
 
+        # 检查上下文状态：如果最后一条消息是待响应的工具调用，则本次 prompt 必须包含工具结果
+        last_block = self._get_last_block()
+        if last_block and last_block.kind == "message" and \
+           isinstance(last_block.message, AssistantMessage) and \
+           last_block.message.has_tool_calls:
+            
+            # 这种情况下，prompt 必须是 list[ToolExecutionResult] 或 (list[ToolExecutionResult], str)
+            has_tool_results = False
+            if isinstance(prompt, list):
+                has_tool_results = True
+            elif isinstance(prompt, tuple) and prompt[0]:
+                has_tool_results = True
+            
+            if not has_tool_results:
+                msg = (
+                    f"WARNING: 上下文末尾存在待响应的工具调用 (IDs: {[tc.call_id for tc in last_block.message.tool_calls]})，"
+                    "但本次 model_ask 调用未提供工具结果。某些模型（如 OpenAI 系列）可能会因此报错。"
+                )
+                print(msg)
+
         while iterations < max_iterations:
             if current_prompt:
                 # 归一化 prompt 为 (tool_results, user_text)
@@ -214,17 +251,51 @@ class SessionExecutionContext:
                 # 1. 先处理工具调用结果块
                 if tool_results:
                     tool_result_messages = [res.tool_message for res in tool_results]
-                    assistant_message = build_assistant_message(
-                        model_name,
-                        content=None,
-                        tool_calls=tuple(res.tool_call for res in tool_results),
-                        token_estimator=self.model_router.estimate_messages_token_count,
-                    )
-                    tool_call_block = ContextBlock.tool_call_block(
-                        block_id=f"tool_call_init_{self.runtime_context.trace_id}_{iterations}",
-                        request_message=assistant_message,
-                        tool_result_messages=tuple(tool_result_messages),
-                    )
+                    
+                    # 尝试寻找并补齐历史中可能存在的 dangling assistant 消息
+                    last_block = self._get_last_block()
+                    if last_block and last_block.kind == "message" and \
+                       isinstance(last_block.message, AssistantMessage) and \
+                       last_block.message.has_tool_calls:
+                        
+                        # 如果 ID 匹配，则将两个 block 合并（弹出旧 block，插入新的 tool_call 原子块）
+                        last_call_ids = [tc.call_id for tc in last_block.message.tool_calls]
+                        new_call_ids = [res.tool_call.call_id for res in tool_results]
+
+                        if set(last_call_ids) == set(new_call_ids):
+                            _ = self._pop_last_block()
+                            tool_call_block = ContextBlock.tool_call_block(
+                                block_id=last_block.block_id,
+                                request_message=last_block.message,
+                                tool_result_messages=tuple(tool_result_messages),
+                            )
+                        else:
+                            # ID 不匹配，说明不是给最后一条消息的响应，降级到新建 block
+                            assistant_message = build_assistant_message(
+                                model_name,
+                                content=None,
+                                tool_calls=tuple(res.tool_call for res in tool_results),
+                                token_estimator=self.model_router.estimate_messages_token_count,
+                            )
+                            tool_call_block = ContextBlock.tool_call_block(
+                                block_id=f"tool_call_init_{self.runtime_context.trace_id}_{iterations}",
+                                request_message=assistant_message,
+                                tool_result_messages=tuple(tool_result_messages),
+                            )
+                    else:
+                        # 正常场景：直接新建 tool_call 块
+                        assistant_message = build_assistant_message(
+                            model_name,
+                            content=None,
+                            tool_calls=tuple(res.tool_call for res in tool_results),
+                            token_estimator=self.model_router.estimate_messages_token_count,
+                        )
+                        tool_call_block = ContextBlock.tool_call_block(
+                            block_id=f"tool_call_init_{self.runtime_context.trace_id}_{iterations}",
+                            request_message=assistant_message,
+                            tool_result_messages=tuple(tool_result_messages),
+                        )
+
                     await self.append_context_block(tool_call_block)
                     self.record(
                         "sessionExeContext.model_ask.init_tool_block",
