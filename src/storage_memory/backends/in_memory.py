@@ -116,6 +116,22 @@ class InMemoryHotMemoryStore(HotMemoryProtocol):
         _ = self._runtime_states.pop(state_key, None)
 
     @override
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """删除指定 block_id 之后的所有热记忆块。"""
+        hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
+        queue = self._hot_memory.get(hot_key)
+        if queue is None:
+            return
+        kept_items: list[Serializable] = []
+        for item in queue:
+            assert isinstance(item, Mapping)
+            raw_block_id = item.get("block_id")
+            assert isinstance(raw_block_id, int)
+            if raw_block_id <= block_id:
+                kept_items.append(item)
+        queue[:] = kept_items
+
+    @override
     async def delete_actor(self, logic_id: str) -> None:
         """删除指定 Actor (logic_id) 的所有数据。"""
         # 1. 删除热记忆

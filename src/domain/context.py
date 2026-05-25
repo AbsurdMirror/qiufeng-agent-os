@@ -20,6 +20,8 @@ ContextBlockKind: TypeAlias = Literal[
     "tool_call",
 ]
 
+UNASSIGNED_BLOCK_ID = -1
+
 SystemPromptPartSource: TypeAlias = Literal[
     "base_prompt",
     "profile_patch",
@@ -83,9 +85,12 @@ class ContextBlock:
     - `token_count` 是整个块的总 token 成本。
     """
 
-    block_id: str
     kind: ContextBlockKind
     token_count: int
+    block_id: int = UNASSIGNED_BLOCK_ID
+    source: str = ""
+    trace_id: str = ""
+    iteration: int = 0
     message: SystemMessage | UserMessage | AssistantMessage | None = None
     request_message: AssistantMessage | None = None
     tool_result_messages: tuple[ToolResultMessage, ...] = ()
@@ -95,12 +100,19 @@ class ContextBlock:
     @classmethod
     def message_block(
         cls,
-        block_id: str,
+        *,
+        source: str,
+        trace_id: str,
+        iteration: int,
         message: SystemMessage | UserMessage | AssistantMessage,
+        block_id: int = UNASSIGNED_BLOCK_ID,
     ) -> "ContextBlock":
         """构造普通消息块。"""
         return cls(
             block_id=block_id,
+            source=source,
+            trace_id=trace_id,
+            iteration=iteration,
             kind="message",
             message=message,
             token_count=message.token_count,
@@ -109,14 +121,21 @@ class ContextBlock:
     @classmethod
     def tool_call_block(
         cls,
-        block_id: str,
+        *,
+        source: str,
+        trace_id: str,
+        iteration: int,
         request_message: AssistantMessage,
         tool_result_messages: tuple[ToolResultMessage, ...],
+        block_id: int = UNASSIGNED_BLOCK_ID,
     ) -> "ContextBlock":
         """构造工具调用原子块。"""
         response_token_count = sum(message.token_count for message in tool_result_messages)
         return cls(
             block_id=block_id,
+            source=source,
+            trace_id=trace_id,
+            iteration=iteration,
             kind="tool_call",
             request_message=request_message,
             tool_result_messages=tool_result_messages,
@@ -142,6 +161,9 @@ class ContextBlock:
     def serialize(self) -> Serializable:
         payload: dict[str, Serializable] = {
             "block_id": self.block_id,
+            "source": self.source,
+            "trace_id": self.trace_id,
+            "iteration": self.iteration,
             "kind": self.kind,
             "token_count": self.token_count,
             "request_token_count": self.request_token_count,
@@ -182,7 +204,10 @@ class ContextBlock:
             for raw_tool_result in raw_tool_results
         )
         return cls(
-            block_id=cast(str, data.get("block_id")),
+            block_id=cast(int, data.get("block_id")),
+            source=cast(str, data.get("source")),
+            trace_id=cast(str, data.get("trace_id")),
+            iteration=cast(int, data.get("iteration")),
             kind=cast(ContextBlockKind, data.get("kind")),
             message=message,
             request_message=request_message,

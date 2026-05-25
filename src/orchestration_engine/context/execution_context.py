@@ -1,9 +1,10 @@
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from typing import Annotated
 from src.skill_hub.exports import SkillHubExports
 from src.channel_gateway.exports import ChannelGatewayExports
 from src.domain.capabilities import CapabilityDescription, CapabilityRequest, CapabilityResult
-from src.domain.context import ContextBlock, SystemPromptPart, SystemPromptPartSource
+from src.domain.context import ContextBlock, SystemPromptPart, SystemPromptPartSource, UNASSIGNED_BLOCK_ID
 from src.domain.events import UniversalEvent
 from src.domain.errors import format_user_facing_error
 from pydantic import BaseModel, Field
@@ -84,11 +85,26 @@ class SessionExecutionContext:
     def state(self) -> dict[str, Serializable]:
         return self.runtime_context.state
 
+    def _get_all_blocks(self) -> list[ContextBlock]:
+        memory = self.runtime_context.memory
+        return [*memory.history_blocks, *memory.new_blocks]
+
     async def get_history_blocks(self) -> tuple[ContextBlock, ...]:
-        return tuple(self.runtime_context.memory.history_blocks + self.runtime_context.memory.new_blocks)
+        return tuple(self._get_all_blocks())
 
     async def append_context_block(self, block: ContextBlock) -> None:
-        self.runtime_context.memory.new_blocks.append(block)
+        self.runtime_context.memory.new_blocks.append(self._normalize_block_identity(block))
+
+    def _get_next_block_id(self) -> int:
+        all_blocks = self._get_all_blocks()
+        if not all_blocks:
+            return 0
+        return all_blocks[-1].block_id + 1
+
+    def _normalize_block_identity(self, block: ContextBlock) -> ContextBlock:
+        if block.block_id != UNASSIGNED_BLOCK_ID:
+            return block
+        return replace(block, block_id=self._get_next_block_id())
 
     def _get_last_block(self) -> ContextBlock | None:
         """获取当前内存（含历史与增量）中的最后一个上下文块。"""
@@ -105,6 +121,25 @@ class SessionExecutionContext:
         if memory.new_blocks:
             return memory.new_blocks.pop()
         return None
+
+    async def delete_blocks_after(self, block_id: int) -> None:
+        memory = self.runtime_context.memory
+        all_blocks = self._get_all_blocks()
+        if not any(block.block_id == block_id for block in all_blocks):
+            raise ValueError(f"Block {block_id} not found in current session context")
+
+        memory.history_blocks[:] = [
+            block for block in memory.history_blocks if block.block_id <= block_id
+        ]
+        memory.new_blocks[:] = [
+            block for block in memory.new_blocks if block.block_id <= block_id
+        ]
+
+        await self.storage_memory.delete_blocks_after(
+            self.logic_id,
+            self.runtime_context.session_id,
+            block_id,
+        )
 
     async def set_system_prompt(
         self,
@@ -266,6 +301,9 @@ class SessionExecutionContext:
                             _ = self._pop_last_block()
                             tool_call_block = ContextBlock.tool_call_block(
                                 block_id=last_block.block_id,
+                                source="tool_call",
+                                trace_id=last_block.trace_id,
+                                iteration=last_block.iteration,
                                 request_message=last_block.message,
                                 tool_result_messages=tuple(tool_result_messages),
                             )
@@ -278,7 +316,9 @@ class SessionExecutionContext:
                                 token_estimator=self.model_router.estimate_messages_token_count,
                             )
                             tool_call_block = ContextBlock.tool_call_block(
-                                block_id=f"tool_call_init_{self.runtime_context.trace_id}_{iterations}",
+                                source="tool_call_init",
+                                trace_id=self.runtime_context.trace_id,
+                                iteration=iterations,
                                 request_message=assistant_message,
                                 tool_result_messages=tuple(tool_result_messages),
                             )
@@ -291,7 +331,9 @@ class SessionExecutionContext:
                             token_estimator=self.model_router.estimate_messages_token_count,
                         )
                         tool_call_block = ContextBlock.tool_call_block(
-                            block_id=f"tool_call_init_{self.runtime_context.trace_id}_{iterations}",
+                            source="tool_call_init",
+                            trace_id=self.runtime_context.trace_id,
+                            iteration=iterations,
                             request_message=assistant_message,
                             tool_result_messages=tuple(tool_result_messages),
                         )
@@ -311,7 +353,9 @@ class SessionExecutionContext:
                         token_estimator=self.model_router.estimate_messages_token_count,
                     )
                     current_user_message_block = ContextBlock.message_block(
-                        block_id=f"auto_user_init_{self.runtime_context.trace_id}_{iterations}",
+                        source="auto_user_init",
+                        trace_id=self.runtime_context.trace_id,
+                        iteration=iterations,
                         message=current_user_message,
                     )
                     await self.append_context_block(current_user_message_block)
@@ -406,7 +450,9 @@ class SessionExecutionContext:
                 )
                 await self.append_context_block(
                     ContextBlock.message_block(
-                        block_id=f"assistant_{self.runtime_context.trace_id}_{iterations}",
+                        source="assistant",
+                        trace_id=self.runtime_context.trace_id,
+                        iteration=iterations,
                         message=assistant_message,
                     )
                 )
@@ -429,7 +475,9 @@ class SessionExecutionContext:
                 )
                 await self.append_context_block(
                     ContextBlock.message_block(
-                        block_id=f"assistant_{self.runtime_context.trace_id}_{iterations}",
+                        source="assistant",
+                        trace_id=self.runtime_context.trace_id,
+                        iteration=iterations,
                         message=assistant_message,
                     )
                 )
@@ -453,7 +501,9 @@ class SessionExecutionContext:
                 token_estimator=self.model_router.estimate_messages_token_count,
             )
             tool_call_block = ContextBlock.tool_call_block(
-                block_id=f"tool_call_{self.runtime_context.trace_id}_{iterations}",
+                source="tool_call",
+                trace_id=self.runtime_context.trace_id,
+                iteration=iterations,
                 request_message=assistant_message,
                 tool_result_messages=tuple(tool_result_messages),
             )

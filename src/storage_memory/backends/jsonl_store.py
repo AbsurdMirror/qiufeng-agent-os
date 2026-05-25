@@ -177,6 +177,32 @@ class JSONLHotMemoryStore(HotMemoryProtocol):
         await asyncio.to_thread(_sync_delete)
 
     @override
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """删除指定 block_id 之后的所有热记忆块。"""
+        path = self._get_path_from_key("hot", logic_id=logic_id, session_id=session_id)
+
+        def _sync_delete_after() -> None:
+            if not path.exists():
+                return
+            kept_items: list[Serializable] = []
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    item = _loads_serializable(line)
+                    assert isinstance(item, Mapping)
+                    raw_block_id = item.get("block_id")
+                    assert isinstance(raw_block_id, int)
+                    if raw_block_id <= block_id:
+                        kept_items.append(item)
+
+            with open(path, "w", encoding="utf-8") as f:
+                for item in kept_items:
+                    _ = f.write(json.dumps(item, ensure_ascii=False) + "\n")
+
+        await asyncio.to_thread(_sync_delete_after)
+
+    @override
     async def delete_actor(self, logic_id: str) -> None:
         """删除指定 Actor (logic_id) 的所有数据。"""
         import shutil

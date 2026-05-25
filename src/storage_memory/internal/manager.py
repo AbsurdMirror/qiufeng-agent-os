@@ -225,6 +225,35 @@ class StorageMemoryManager:
             
         _ = await asyncio.gather(*tasks, return_exceptions=True)
 
+    async def delete_blocks_after(
+        self,
+        logic_id: Annotated[str, Field(description="业务逻辑 ID")],
+        session_id: Annotated[str, Field(description="会话 ID")],
+        block_id: Annotated[int, Field(description="保留到该 block_id，删除其后的全部块")],
+    ) -> Annotated[None, Field(description="无返回值")]:
+        """删除指定会话中 block_id 之后的所有热/冷记忆块。"""
+        self._observability.record(
+            "system",
+            "storage.context_block.delete_after",
+            {
+                "logic_id": logic_id,
+                "session_id": session_id,
+                "block_id": block_id,
+            },
+            "INFO",
+        )
+        await self._hot.delete_blocks_after(
+            logic_id=logic_id,
+            session_id=session_id,
+            block_id=block_id,
+        )
+        if self._cold:
+            await self._cold.delete_blocks_after(
+                logic_id=logic_id,
+                session_id=session_id,
+                block_id=block_id,
+            )
+
     async def delete_actor(
         self,
         logic_id: Annotated[str, Field(description="业务逻辑 ID (Actor)")],

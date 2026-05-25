@@ -159,6 +159,26 @@ class RedisHotMemoryStore(HotMemoryProtocol):
         _ = self._redis.delete(state_key)
 
     @override
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """删除指定 block_id 之后的所有热记忆块。"""
+        hot_key = build_hot_key(logic_id=logic_id, session_id=session_id)
+        raw_items = self._redis.lrange(hot_key, 0, -1)
+        keep_end = -1
+        for index, raw_item in enumerate(raw_items):
+            item = _loads_serializable(raw_item)
+            assert isinstance(item, Mapping)
+            raw_block_id = item.get("block_id")
+            assert isinstance(raw_block_id, int)
+            if raw_block_id <= block_id:
+                keep_end = index
+
+        if keep_end >= 0:
+            _ = self._redis.ltrim(hot_key, 0, keep_end)
+            return
+
+        _ = self._redis.delete(hot_key)
+
+    @override
     async def delete_actor(self, logic_id: str) -> None:
         """删除指定 Actor (logic_id) 的所有数据。"""
         # 使用 SCAN 找到所有相关的 key

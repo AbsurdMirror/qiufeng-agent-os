@@ -41,7 +41,7 @@ class SQLiteColdMemory(ColdMemoryProtocol):
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     logic_id TEXT NOT NULL,
                     session_id TEXT NOT NULL,
-                    block_id TEXT NOT NULL,
+                    block_id INTEGER NOT NULL,
                     kind TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -120,6 +120,23 @@ class SQLiteColdMemory(ColdMemoryProtocol):
         await asyncio.to_thread(_sync_delete)
 
     @override
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """清理指定 block_id 之后的冷记忆。"""
+
+        def _sync_delete_after() -> None:
+            with sqlite3.connect(self.db_path) as conn:
+                _ = conn.execute(
+                    """
+                    DELETE FROM context_archives
+                    WHERE logic_id = ? AND session_id = ? AND block_id > ?
+                    """,
+                    (logic_id, session_id, block_id),
+                )
+                conn.commit()
+
+        await asyncio.to_thread(_sync_delete_after)
+
+    @override
     async def delete_actor(self, logic_id: str) -> None:
         """清理指定 Actor (logic_id) 的所有冷记忆。"""
 
@@ -165,7 +182,7 @@ class SQLiteColdMemory(ColdMemoryProtocol):
                     """,
                     (logic_id, session_id, limit),
                 )
-                rows = cast(list[tuple[str, str, str, str]], cursor.fetchall())
+                rows = cast(list[tuple[int, str, str, str]], cursor.fetchall())
                 return [
                     {
                         "block_id": row[0],

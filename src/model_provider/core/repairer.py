@@ -61,7 +61,7 @@ class BaseModelRepairer:
         
         # 1. 注入历史经验总结块（如果有历史记录）放在最前面作为约束背景
         if history:
-            experience_block = self._summarize_history_experience(history)
+            experience_block = self._summarize_history_experience(request.trace_id, history)
             if experience_block:
                 new_blocks.append(experience_block)
         
@@ -81,6 +81,7 @@ class BaseModelRepairer:
 
     def _summarize_history_experience(
         self, 
+        trace_id: str,
         history: list[tuple[ModelErrorCode | str, ModelRepairStrategy]]
     ) -> ContextBlockLike | None:
         """根据修复历史生成经验总结提示词块。"""
@@ -97,7 +98,9 @@ class BaseModelRepairer:
         user_message = UserMessage(content=experience_text, token_count=0)
         
         return ContextBlock.message_block(
-            block_id=f"repair_experience_{len(history)}",
+            source="repair_experience",
+            trace_id=trace_id,
+            iteration=len(history),
             message=user_message,
         )
 
@@ -108,7 +111,6 @@ class BaseModelRepairer:
 
     def repair_continue(self, request: ModelRequest, response: ModelResponse) -> list[ContextBlockLike]:
         """继续输出策略：将已输出内容作为助手消息放入上下文。"""
-        del request
         if not response.content:
             return []
 
@@ -120,34 +122,38 @@ class BaseModelRepairer:
         )
         
         partial_block = ContextBlock.message_block(
-            block_id=f"partial_continue_{response.model_name}",
+            source="partial_continue",
+            trace_id=request.trace_id,
+            iteration=0,
             message=assistant_message,
         )
         return [partial_block]
 
     def repair_output_schema_error_prompt(self, request: ModelRequest, response: ModelResponse) -> list[ContextBlockLike]:
         """输出 Schema 解析出错的修复提示策略。"""
-        del request
         error_msg = response.error_message or "未知的 Schema 校验错误"
         user_message = UserMessage(
             content=f"你的回答不符合预定义的 JSON Schema 格式。错误详情：{error_msg}。请严格按照要求的格式重新输出。",
             token_count=0
         )
         return [ContextBlock.message_block(
-            block_id=f"repair_schema_prompt_{response.model_name}",
+            source="repair_schema_prompt",
+            trace_id=request.trace_id,
+            iteration=0,
             message=user_message,
         )]
 
     def repair_tool_call_error_prompt(self, request: ModelRequest, response: ModelResponse) -> list[ContextBlockLike]:
         """工具调用解析出错的修复提示策略。"""
-        del request
         error_msg = response.error_message or "未知的工具调用解析错误"
         user_message = UserMessage(
             content=f"你发起的工具调用格式有误，无法解析。错误详情：{error_msg}。请检查参数格式并重新发起正确的调用。",
             token_count=0
         )
         return [ContextBlock.message_block(
-            block_id=f"repair_tool_prompt_{response.model_name}",
+            source="repair_tool_prompt",
+            trace_id=request.trace_id,
+            iteration=0,
             message=user_message,
         )]
 

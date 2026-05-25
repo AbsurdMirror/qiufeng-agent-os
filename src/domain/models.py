@@ -175,7 +175,19 @@ class ContextBlockLike(Protocol):
     """供 ModelRequest 使用的上下文块协议。"""
 
     @property
-    def block_id(self) -> str:
+    def block_id(self) -> int:
+        ...
+
+    @property
+    def source(self) -> str:
+        ...
+
+    @property
+    def trace_id(self) -> str:
+        ...
+
+    @property
+    def iteration(self) -> int:
         ...
 
     @property

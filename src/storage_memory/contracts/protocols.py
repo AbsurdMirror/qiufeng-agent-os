@@ -46,6 +46,10 @@ class HotMemoryProtocol(Protocol):
         """删除指定会话的所有历史记忆记录"""
         raise NotImplementedError
 
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """删除指定 block_id 之后的所有热记忆块"""
+        raise NotImplementedError
+
     async def delete_actor(self, logic_id: str) -> None:
         """删除指定 Actor (logic_id) 的所有历史记忆记录"""
         raise NotImplementedError
@@ -91,6 +95,10 @@ class ColdMemoryProtocol(Protocol):
 
     async def delete_session(self, logic_id: str, session_id: str) -> None:
         """清理指定会话的冷记忆"""
+        raise NotImplementedError
+
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """清理指定 block_id 之后的冷记忆块"""
         raise NotImplementedError
 
     async def delete_actor(self, logic_id: str) -> None:

@@ -56,6 +56,12 @@ class StorageMemoryExports:
         """
         await self.manager.delete_session(logic_id, session_id)
 
+    async def delete_blocks_after(self, logic_id: str, session_id: str, block_id: int) -> None:
+        """
+        删除指定 block_id 之后的所有历史记录。
+        """
+        await self.manager.delete_blocks_after(logic_id, session_id, block_id)
+
     async def delete_actor(self, logic_id: str) -> None:
         """
         删除指定 Actor 的所有历史记录。
