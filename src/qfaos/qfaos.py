@@ -67,6 +67,7 @@ class QFAOS:
         from src.model_provider.litellm.minimax import MiniMaxModelProviderClient
         from src.model_provider.litellm.router import LiteLLMModelProvider
         from src.model_provider.openai_sdk.client import OpenAIModelClient
+        from src.model_provider.openai_sdk.minimax_client import OpenaiSdkMinimaxClient
         from src.model_provider.openai_sdk.deepseek_client import DeepSeekModelClient
         from src.model_provider.openai_sdk.provider import OpenaiSDKModelProvider
         from src.observability_hub.bootstrap import (
@@ -135,6 +136,12 @@ class QFAOS:
             for model_cfg in _config.model.clients:
                 if isinstance(model_cfg, Config.model.openai_sdk.DeepSeekClient):
                     openai_clients[model_cfg.model_name] = DeepSeekModelClient(
+                        provider_id="openai_sdk",
+                        api_key=model_cfg.api_key,
+                        base_url=model_cfg.base_url,
+                    )
+                elif isinstance(model_cfg, Config.model.openai_sdk.MiniMaxClient):
+                    openai_clients[model_cfg.model_name] = OpenaiSdkMinimaxClient(
                         provider_id="openai_sdk",
                         api_key=model_cfg.api_key,
                         base_url=model_cfg.base_url,

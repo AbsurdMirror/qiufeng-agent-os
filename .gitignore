@@ -4,7 +4,8 @@
 .mypy_cache/
 .storage/
 __pycache__/
-tests/smoke/configs/
+tests/*/configs/
+tests/logs
 
 # Sensitive data and logs
 agents/feishu_id

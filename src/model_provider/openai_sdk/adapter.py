@@ -103,6 +103,9 @@ class OpenAIAdapter:
         model_name = response_raw.model
         content = message_obj.content
         reasoning_content = self._read_message_extra_str(message_obj, "reasoning_content")
+        # 尝试从 MiniMax 特有的 reasoning_details 字段读取思考过程
+        if reasoning_content is None:
+            reasoning_content = self._read_message_extra_str(message_obj, "reasoning_details")
         
         # 归一化 usage
         usage = None
@@ -249,6 +252,9 @@ class OpenAIAdapter:
             reserved_output_tokens=reserved_output_tokens,
             trim_ratio=trim_ratio,
         )
+
+    def set_observability(self, observability: ObservabilityHubExports) -> None:
+        self._observability = observability
 
     def estimate_messages_token_count(
         self,

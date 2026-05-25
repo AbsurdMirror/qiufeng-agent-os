@@ -27,6 +27,12 @@ class OpenAIModelClient(RawModelProviderClient):
     _observability: ObservabilityHubExports = field(init=False)
     _adapter: OpenAIAdapter | None = field(init=False, default=None)
 
+    @override
+    def set_observability(self, observability: ObservabilityHubExports) -> None:
+        self._observability = observability
+        if self._adapter:
+            self._adapter.set_observability(observability)
+
     def __init__(
         self,
         *,

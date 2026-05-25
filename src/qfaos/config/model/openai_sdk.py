@@ -151,3 +151,40 @@ class DeepSeekClient(BaseModel):
         OpenaiSdkDeepseekConfig,
         Field(default_factory=OpenaiSdkDeepseekConfig, description="默认生成配置"),
     ] = Field(default_factory=OpenaiSdkDeepseekConfig)
+
+
+@qfaos_doc.config(
+    id="Config.model.openai_sdk.OpenaiSdkMinimaxConfig",
+    title="Config.model.openai_sdk.OpenaiSdkMinimaxConfig",
+    group="配置类",
+    order=57,
+    summary="MiniMax OpenAI SDK 客户端的默认生成配置。",
+)
+class OpenaiSdkMinimaxConfig(BaseModel):
+    """MiniMax OpenAI SDK 默认生成配置模型。"""
+    temperature: Annotated[float, Field(default=1.0, ge=0.0, le=1.0, description="采样温度 (0, 1]")] = 1.0
+    top_p: Annotated[float, Field(default=0.95, ge=0.0, le=1.0, description="Top-p 采样参数 (0, 1]")] = 0.95
+    max_tokens: Annotated[int, Field(default=4096, description="单次请求最大输出 Token 数")] = 4096
+    max_retries: Annotated[int, Field(default=3, description="请求失败时的最大重试次数")] = 3
+    reasoning_split: Annotated[
+        bool,
+        Field(default=True, description="是否将思考过程与最终答案剥离（MiniMax 特有参数）"),
+    ] = True
+
+
+@qfaos_doc.config(
+    id="Config.model.openai_sdk.MiniMaxClient",
+    title="Config.model.openai_sdk.MiniMaxClient",
+    group="配置类",
+    order=58,
+    summary="MiniMax OpenAI SDK 客户端配置。",
+)
+class MiniMaxClient(BaseModel):
+    """MiniMax OpenAI SDK 客户端配置模型。"""
+    model_name: Annotated[str, Field(description="MiniMax 模型名称，例如 MiniMax-M2.7")]
+    api_key: Annotated[str, Field(description="MiniMax API Key")]
+    base_url: Annotated[str, Field(default="https://api.minimaxi.com/v1", description="MiniMax Base URL")] = "https://api.minimaxi.com/v1"
+    cfg: Annotated[
+        OpenaiSdkMinimaxConfig,
+        Field(default_factory=OpenaiSdkMinimaxConfig, description="默认生成配置"),
+    ] = Field(default_factory=OpenaiSdkMinimaxConfig)

@@ -32,7 +32,7 @@ class LitellmProvider(BaseModel):
 class OpenaiSdkProvider(BaseModel):
     """OpenAI SDK 模型提供商配置"""
     clients: Annotated[
-        list[openai_sdk.Client | openai_sdk.DeepSeekClient],
+        list[openai_sdk.Client | openai_sdk.DeepSeekClient | openai_sdk.MiniMaxClient],
         Field(description="OpenAI SDK provider 下可用的客户端列表"),
     ]
 
@@ -61,6 +61,7 @@ ModelConfig = (
     | litellm.LitellmCustomConfig
     | openai_sdk.OpenaiSdkClientConfig
     | openai_sdk.OpenaiSdkDeepseekConfig
+    | openai_sdk.OpenaiSdkMinimaxConfig
 )
 
 __all__ = [

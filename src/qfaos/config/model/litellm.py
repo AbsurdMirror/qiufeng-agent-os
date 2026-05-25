@@ -17,6 +17,10 @@ class LitellmMinimaxConfig(BaseModel):
     top_p: Annotated[float, Field(default=1.0, description="Top-p 采样参数")] = 1.0
     max_tokens: Annotated[int, Field(default=4096, description="单次请求最大输出 Token 数")] = 4096
     max_retries: Annotated[int, Field(default=3, description="请求失败时的最大重试次数")] = 3
+    reasoning_split: Annotated[
+        bool,
+        Field(default=True, description="是否将思考过程与最终答案剥离（MiniMax 特有参数）"),
+    ] = True
 
 @qfaos_doc.config(
     id="Config.model.litellm.MiniMax",

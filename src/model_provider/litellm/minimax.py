@@ -144,18 +144,38 @@ class MiniMaxModelProviderClient(RawModelProviderClient):
                 # 使用 SchemaTranslator 转换为 LLM 友好的 JSON Schema
                 response_format = SchemaTranslator.model_to_schema(request.output_model, is_input=False)
                 
-            response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
-                model = request.model_name,
-                messages = messages,
-                temperature = config.temperature,
-                top_p = config.top_p,
-                max_tokens = config.max_tokens,
-                tools = tools,
-                response_format = response_format,
-                api_key = self._api_key,
-                base_url = self._base_url,
-                max_retries = 0  # 显式禁用 SDK 原生重试
-            )
+            # 调用 LiteLLM completion
+            if response_format:
+                response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
+                    model = request.model_name,
+                    messages = messages,
+                    temperature = config.temperature,
+                    top_p = config.top_p,
+                    max_tokens = config.max_tokens,
+                    tools = tools,
+                    response_format = response_format,
+                    api_key = self._api_key,
+                    base_url = self._base_url,
+                    max_retries = 0,  # 显式禁用 SDK 原生重试
+                    extra_body = {
+                        "reasoning_split": config.reasoning_split
+                    }
+                )
+            else:
+                response = litellm.completion( # pyright: ignore[reportUnknownMemberType]
+                    model = request.model_name,
+                    messages = messages,
+                    temperature = config.temperature,
+                    top_p = config.top_p,
+                    max_tokens = config.max_tokens,
+                    tools = tools,
+                    api_key = self._api_key,
+                    base_url = self._base_url,
+                    max_retries = 0,  # 显式禁用 SDK 原生重试
+                    extra_body = {
+                        "reasoning_split": config.reasoning_split
+                    }
+                )
         except Exception as exc:  # noqa: BLE001
             return ModelResponse(
                 model_name=request.model_name,

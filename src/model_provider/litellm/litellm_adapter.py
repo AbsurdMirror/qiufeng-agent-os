@@ -89,6 +89,34 @@ class LiteLLMAdapter:
     def _record(self, trace_id: str, event: str, payload: Serializable, level: str = "DEBUG") -> None:
         self._observability.record(trace_id, event, payload, level)
 
+    def _read_message_extra_str(self, message_obj: object, field_name: str) -> str | None:
+        direct_value = getattr(message_obj, field_name, None)
+        if isinstance(direct_value, str):
+            return direct_value
+
+        model_extra = getattr(message_obj, "model_extra", None)
+        if isinstance(model_extra, dict):
+            typed_model_extra = cast(dict[str, object], model_extra)
+            extra_value = typed_model_extra.get(field_name)
+            if isinstance(extra_value, str):
+                return extra_value
+
+        if isinstance(message_obj, BaseModel):
+            dumped_message = cast(dict[str, object], message_obj.model_dump(mode="python", exclude_none=False))
+            dump_value = dumped_message.get(field_name)
+            if isinstance(dump_value, str):
+                return dump_value
+        
+        # LiteLLM 特有的处理：有时候 extra 字段在 message 的额外属性中
+        extra = getattr(message_obj, "extra", None)
+        if isinstance(extra, dict):
+            typed_extra = cast(dict[str, object], extra)
+            val = typed_extra.get(field_name)
+            if isinstance(val, str):
+                return val
+
+        return None
+
     def build_model_response(
         self,
         response_raw: LiteLLMRawResponse,
@@ -133,6 +161,12 @@ class LiteLLMAdapter:
             model_name = response_raw.model
             assert model_name is not None
             content = self._normalize_message_content(message_obj.content)
+            
+            # 提取思考过程
+            reasoning_content = self._read_message_extra_str(message_obj, "reasoning_content")
+            if reasoning_content is None:
+                # 尝试从 MiniMax 特有的 reasoning_details 字段读取思考过程
+                reasoning_content = self._read_message_extra_str(message_obj, "reasoning_details")
             
             # 归一化 usage
             usage = None
@@ -207,6 +241,7 @@ class LiteLLMAdapter:
                     success=False,
                     content=content,
                     tool_calls=tool_calls,
+                    reasoning_content=reasoning_content,
                     usage=usage,
                     parsed_output=parsed,
                     error_code=ModelErrorCode.MAX_TOKENS_REACHED,
@@ -220,6 +255,7 @@ class LiteLLMAdapter:
                     success=True,
                     content=content,
                     tool_calls=tool_calls,
+                    reasoning_content=reasoning_content,
                     usage=usage,
                     parsed_output=parsed,
                     error_code="assistant_schema_warning" if schema_error is not None else None,
@@ -233,6 +269,7 @@ class LiteLLMAdapter:
                     success=True,
                     content=content,
                     tool_calls=tool_calls,
+                    reasoning_content=reasoning_content,
                     usage=usage,
                     parsed_output=parsed,
                 )
@@ -244,6 +281,7 @@ class LiteLLMAdapter:
                     success=False,
                     content=content,
                     tool_calls=tool_calls,
+                    reasoning_content=reasoning_content,
                     usage=usage,
                     error_code=ModelErrorCode.OUTPUT_SCHEMA_ERROR,
                     error_message=schema_error.error_text if schema_error is not None else "schema_validation_failed",
@@ -262,6 +300,7 @@ class LiteLLMAdapter:
                     success=False,
                     content=content,
                     tool_calls=tool_calls,
+                    reasoning_content=reasoning_content,
                     usage=usage,
                     error_code="model_message_content_empty",
                     error_message=repair_error.error_text,
@@ -273,6 +312,7 @@ class LiteLLMAdapter:
                 success=True,
                 content=content,
                 tool_calls=tool_calls,
+                reasoning_content=reasoning_content,
                 usage=usage,
                 parsed_output=parsed,
             )
