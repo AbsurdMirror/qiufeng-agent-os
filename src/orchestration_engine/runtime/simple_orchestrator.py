@@ -21,7 +21,6 @@ class SimpleOrchestrator(BaseOrchestrator):
     _execute_handler: CustomExecutionHandler | None
     
     _logic_id: str
-    _model_name: str
     _channel_config: config.channel.Feishu | config.channel.HTTP | config.channel.Python
 
     def __init__(
@@ -29,12 +28,10 @@ class SimpleOrchestrator(BaseOrchestrator):
         *,
         execution_context: ExecutionContext,
         logic_id: str,
-        model_name: str,
         channel_config: config.channel.Feishu | config.channel.HTTP | config.channel.Python,
     ) -> None:
         self._execution_context = execution_context
         self._logic_id = logic_id
-        self._model_name = model_name
         self._channel_config = channel_config
         self._execute_handler = None
 
@@ -99,7 +96,6 @@ class SimpleOrchestrator(BaseOrchestrator):
                 logic_id=self._logic_id,
                 session_id=session_id,
                 event=event,
-                model_name=self._model_name,
             )
 
             # 2. 执行自定义业务逻辑

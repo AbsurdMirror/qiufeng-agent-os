@@ -197,12 +197,9 @@ class QFAOS:
         )
 
         # 3. 创建默认编排器 (SimpleOrchestrator)
-        # 注意：这里使用了配置中的第一个模型作为默认模型
-        default_model_name = _config.model.clients[0].model_name if _config.model.clients else "default-model"
         self.orchestrator = SimpleOrchestrator(
             execution_context=execution_ctx,
             logic_id="default_logic", # 暂定
-            model_name=default_model_name,
             channel_config=channel_config,
         )
 

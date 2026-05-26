@@ -38,13 +38,11 @@ class StateContextManager:
         logic_id: str,
         session_id: str,
         event: UniversalEvent,
-        model_name: str | None = None,
         load_context_token_count: int | None = None,
     ) -> RuntimeContext:
         """
         OE-P0-04: 记忆读取 (Memory Loading)
         """
-        _ = model_name
         resolved_load_context_token_count = (
             load_context_token_count
             if load_context_token_count is not None
