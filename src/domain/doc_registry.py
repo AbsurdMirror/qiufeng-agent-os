@@ -24,6 +24,7 @@ DOC_MODULES: tuple[str, ...] = (
     "src.qfaos.config.tools.pytool",
     "src.qfaos.qfaos",
     "src.orchestration_engine.context.execution_context",
+    "src.orchestration_engine.context.hub_execution_context",
     "src.orchestration_engine.context.runtime_context",
 )
 

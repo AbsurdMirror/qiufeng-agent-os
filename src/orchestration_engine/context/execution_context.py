@@ -57,13 +57,34 @@ class SessionExecutionContext:
     def __init__(
         self,
         *,
-        runtime_context: RuntimeContext,
-        skill_hub: SkillHubExports,
-        storage_memory: StorageMemoryExports,
-        model_router: ModelProviderExports,
-        channel_gateway: ChannelGatewayExports,
-        observability: ObservabilityHubExports,
-        repair_config: ModelRepairConfig | None = None,
+        runtime_context: Annotated[
+            RuntimeContext,
+            Field(description="当前 logic_id 与 session_id 对应的运行时上下文快照。"),
+        ],
+        skill_hub: Annotated[
+            SkillHubExports,
+            Field(description="工具能力与安全原语的统一导出入口。"),
+        ],
+        storage_memory: Annotated[
+            StorageMemoryExports,
+            Field(description="负责历史上下文与会话状态持久化的存储层导出。"),
+        ],
+        model_router: Annotated[
+            ModelProviderExports,
+            Field(description="负责模型调用、Schema 校验与 token 估算的模型层导出。"),
+        ],
+        channel_gateway: Annotated[
+            ChannelGatewayExports,
+            Field(description="负责消息发送、文件下载等渠道 I/O 的网关导出。"),
+        ],
+        observability: Annotated[
+            ObservabilityHubExports,
+            Field(description="负责 trace 生成与事件记录的观测中心导出。"),
+        ],
+        repair_config: Annotated[
+            ModelRepairConfig | None,
+            Field(description="会话默认使用的模型修复配置；未传时自动创建默认配置。"),
+        ] = None,
     ) -> None:
         self.runtime_context = runtime_context
         self.skill_hub = skill_hub
@@ -89,10 +110,29 @@ class SessionExecutionContext:
         memory = self.runtime_context.memory
         return [*memory.history_blocks, *memory.new_blocks]
 
+    @qfaos_doc.method(
+        id="SessionExecutionContext.get_history_blocks",
+        title="get_history_blocks",
+        group="执行上下文",
+        order=20,
+        summary="读取当前会话已加载的全部上下文块视图。",
+    )
     async def get_history_blocks(self) -> tuple[ContextBlock, ...]:
+        """读取当前会话已加载的历史块与增量块。"""
         return tuple(self._get_all_blocks())
 
-    async def append_context_block(self, block: ContextBlock) -> None:
+    @qfaos_doc.method(
+        id="SessionExecutionContext.append_context_block",
+        title="append_context_block",
+        group="执行上下文",
+        order=21,
+        summary="向当前会话追加一个上下文块，并自动分配未指定的 block_id。",
+    )
+    async def append_context_block(
+        self,
+        block: Annotated[ContextBlock, Field(description="要追加到当前会话的上下文块对象。")],
+    ) -> Annotated[None, Field(description="无返回值；块会先进入增量区，待持久化时写入存储。")]:
+        """向当前会话追加一个上下文块，并在需要时自动补齐 block_id。"""
         self.runtime_context.memory.new_blocks.append(self._normalize_block_identity(block))
 
     def _get_next_block_id(self) -> int:
@@ -122,7 +162,18 @@ class SessionExecutionContext:
             return memory.new_blocks.pop()
         return None
 
-    async def delete_blocks_after(self, block_id: int) -> None:
+    @qfaos_doc.method(
+        id="SessionExecutionContext.delete_blocks_after",
+        title="delete_blocks_after",
+        group="执行上下文",
+        order=22,
+        summary="删除指定 block_id 之后的所有上下文块。",
+    )
+    async def delete_blocks_after(
+        self,
+        block_id: Annotated[int, Field(description="作为保留边界的最后一个 block_id。")],
+    ) -> Annotated[None, Field(description="无返回值；指定块之后的历史与增量上下文都会被清理。")]:
+        """删除指定 block_id 之后的所有上下文块，并同步清理持久化存储。"""
         memory = self.runtime_context.memory
         all_blocks = self._get_all_blocks()
         if not any(block.block_id == block_id for block in all_blocks):
@@ -141,11 +192,22 @@ class SessionExecutionContext:
             block_id,
         )
 
+    @qfaos_doc.method(
+        id="SessionExecutionContext.set_system_prompt",
+        title="set_system_prompt",
+        group="执行上下文",
+        order=23,
+        summary="按来源写入或覆盖当前会话的系统提示词片段。",
+    )
     async def set_system_prompt(
         self,
-        content: str,
-        source: SystemPromptPartSource = "base_prompt",
-    ) -> None:
+        content: Annotated[str, Field(description="要写入的系统提示词内容。")],
+        source: Annotated[
+            SystemPromptPartSource,
+            Field(description="系统提示片段来源；同一来源再次写入时会覆盖旧值。"),
+        ] = "base_prompt",
+    ) -> Annotated[None, Field(description="无返回值；更新结果保存在当前会话内存中。")]:
+        """按来源写入或覆盖当前会话的系统提示词片段。"""
         part = SystemPromptPart(source=source, content=content)
         current_memory = self.runtime_context.memory
         # 查找并更新现有 part，或添加新 part
@@ -155,13 +217,34 @@ class SessionExecutionContext:
                 return
         current_memory.system_parts.append(part)
 
-    async def clear_history(self) -> None:
+    @qfaos_doc.method(
+        id="SessionExecutionContext.clear_history",
+        title="clear_history",
+        group="执行上下文",
+        order=24,
+        summary="清空当前会话已加载的历史块、增量块与系统提示。",
+    )
+    async def clear_history(self) -> Annotated[
+        None,
+        Field(description="无返回值；仅清空当前运行态内存，是否持久化取决于后续写回操作。"),
+    ]:
+        """清空当前运行态中已加载的历史块、增量块与系统提示。"""
         self.runtime_context.memory.history_blocks.clear()
         self.runtime_context.memory.new_blocks.clear()
         self.runtime_context.memory.system_parts.clear()
 
-    async def persist_memory(self) -> None:
-        """将内存中的增量上下文（new_blocks）和系统提示词同步到存储层。"""
+    @qfaos_doc.method(
+        id="SessionExecutionContext.persist_memory",
+        title="persist_memory",
+        group="执行上下文",
+        order=25,
+        summary="将当前会话的增量上下文和系统提示写回存储层。",
+    )
+    async def persist_memory(self) -> Annotated[
+        None,
+        Field(description="无返回值；会把当前增量上下文与系统提示同步到持久化存储。"),
+    ]:
+        """将内存中的增量上下文和系统提示词同步到存储层。"""
         current_memory = self.runtime_context.memory
         
         # 1. 持久化系统提示词 (全量覆盖)
@@ -188,7 +271,7 @@ class SessionExecutionContext:
         id="SessionExecutionContext.set_model_config",
         title="set_model_config",
         group="执行上下文",
-        order=21,
+        order=26,
         summary="修改当前会话中的运行时模型配置。",
     )
     async def set_model_config(
@@ -209,7 +292,7 @@ class SessionExecutionContext:
         id="SessionExecutionContext.model_ask",
         title="model_ask",
         group="执行上下文",
-        order=22,
+        order=27,
         summary="向指定模型发起一次带上下文的推理请求。",
     )
     async def model_ask(
@@ -522,12 +605,23 @@ class SessionExecutionContext:
             raise RuntimeError("Model execution failed to produce any output")
         return last_output
 
+    @qfaos_doc.method(
+        id="SessionExecutionContext.call_pytool",
+        title="call_pytool",
+        group="执行上下文",
+        order=28,
+        summary="直接执行一次工具调用请求，并返回结构化工具结果。",
+    )
     async def call_pytool(
         self,
-        model_name: str,
-        tool_call: ToolCallRequest,
-        ticket_id: str | None = None,
-    ) -> ToolExecutionResult:
+        model_name: Annotated[str, Field(description="发起本次工具调用的模型名称。")],
+        tool_call: Annotated[ToolCallRequest, Field(description="要执行的工具调用请求对象。")],
+        ticket_id: Annotated[
+            str | None,
+            Field(description="可选的审批票据 ID；用于放行需要用户确认的安全原语。"),
+        ] = None,
+    ) -> Annotated[ToolExecutionResult, Field(description="包含工具输出、票据信息和回填消息的结构化结果。")]:
+        """直接执行一次工具调用请求，并返回结构化工具结果。"""
         tool_metadata: dict[str, object] = {"trace_id": self.runtime_context.trace_id}
         
         # 使用 SkillHub 的 PrimitiveManager 管理票据上下文
@@ -563,7 +657,7 @@ class SessionExecutionContext:
         id="SessionExecutionContext.send_message",
         title="send_message",
         group="执行上下文",
-        order=23,
+        order=29,
         summary="向当前事件绑定的目标渠道发送文本消息。",
     )
     async def send_message(
@@ -578,11 +672,22 @@ class SessionExecutionContext:
             self.runtime_context.trace_id,
         )
 
+    @qfaos_doc.method(
+        id="SessionExecutionContext.send_feishu_card_message",
+        title="send_feishu_card_message",
+        group="执行上下文",
+        order=30,
+        summary="向当前事件对应的飞书渠道发送模板卡片消息。",
+    )
     async def send_feishu_card_message(
         self,
-        template_id: str,
-        template_variable: Mapping[str, Serializable],
-    ) -> bool:
+        template_id: Annotated[str, Field(description="飞书消息卡片模板 ID。")],
+        template_variable: Annotated[
+            Mapping[str, Serializable],
+            Field(description="模板变量映射，键为占位符名，值为渲染内容。"),
+        ],
+    ) -> Annotated[bool, Field(description="消息是否成功发送。")]:
+        """向当前事件对应的飞书渠道发送模板卡片消息。"""
         return await self.channel_gateway.send_reply(
             FeishuReplyCard(
                 template_id=template_id,
@@ -592,15 +697,38 @@ class SessionExecutionContext:
             self.runtime_context.trace_id,
         )
 
-    async def download_image(self, file_id: str) -> str:
-        """从渠道下载图片到本地。"""
+    @qfaos_doc.method(
+        id="SessionExecutionContext.download_image",
+        title="download_image",
+        group="执行上下文",
+        order=31,
+        summary="按文件 ID 从当前渠道下载图片到本地。",
+    )
+    async def download_image(
+        self,
+        file_id: Annotated[str, Field(description="渠道侧图片文件 ID。")],
+    ) -> Annotated[str, Field(description="下载后的本地文件路径。")]:
+        """从当前事件对应的渠道下载图片到本地路径。"""
         return await self.channel_gateway.download_image(
             file_id=file_id,
             event=self.event,
             trace_id=self.runtime_context.trace_id,
         )
 
-    def record(self, event_name: str, payload: Serializable, level: str = "INFO") -> None:
+    @qfaos_doc.method(
+        id="SessionExecutionContext.record",
+        title="record",
+        group="执行上下文",
+        order=32,
+        summary="向观测中心写入一条带 trace_id 的结构化事件。",
+    )
+    def record(
+        self,
+        event_name: Annotated[str, Field(description="观测事件名。")],
+        payload: Annotated[Serializable, Field(description="要记录的结构化载荷。")],
+        level: Annotated[str, Field(description="日志级别，如 INFO、WARNING、ERROR。")] = "INFO",
+    ) -> Annotated[None, Field(description="无返回值；事件会直接写入观测中心。")]:
+        """向观测中心写入一条带 trace_id 的结构化事件。"""
         self.observability.record(
             self.runtime_context.trace_id,
             event_name,
@@ -695,12 +823,30 @@ class ExecutionContext:
     def __init__(
         self,
         *,
-        state_manager: StateContextManager,
-        skill_hub: SkillHubExports,
-        storage_memory: StorageMemoryExports,
-        model_router: ModelProviderExports,
-        channel_gateway: ChannelGatewayExports,
-        observability: ObservabilityHubExports,
+        state_manager: Annotated[
+            StateContextManager,
+            Field(description="负责加载、缓存与持久化 RuntimeContext 的状态管理器。"),
+        ],
+        skill_hub: Annotated[
+            SkillHubExports,
+            Field(description="工具能力与安全原语的统一导出入口。"),
+        ],
+        storage_memory: Annotated[
+            StorageMemoryExports,
+            Field(description="负责上下文块与记忆数据持久化的存储层导出。"),
+        ],
+        model_router: Annotated[
+            ModelProviderExports,
+            Field(description="负责模型调用、Schema 校验与 token 估算的模型层导出。"),
+        ],
+        channel_gateway: Annotated[
+            ChannelGatewayExports,
+            Field(description="负责消息发送、文件下载等渠道 I/O 的网关导出。"),
+        ],
+        observability: Annotated[
+            ObservabilityHubExports,
+            Field(description="负责 trace 生成与事件记录的观测中心导出。"),
+        ],
     ) -> None:
         self.state_manager = state_manager
         self.skill_hub = skill_hub
@@ -713,7 +859,7 @@ class ExecutionContext:
         id="ExecutionContext.get_session_ctx",
         title="get_session_ctx",
         group="执行上下文",
-        order=31,
+        order=41,
         summary="获取指定逻辑 ID 与会话 ID 对应的会话级执行上下文。",
     )
     def get_session_ctx(

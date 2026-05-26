@@ -1,11 +1,14 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TypeAlias
+from enum import StrEnum
+from typing import Generic, TypeAlias, TypeVar
 
 import src.qfaos.config as Config
 from src.domain.events import UniversalEvent
 from src.domain.models import ModelResponse, ToolCallRequest, ToolResultMessage
 from src.domain.types import Serializable
+
+T_co = TypeVar("T_co", covariant=True)
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,28 @@ class ExecutionEvent:
             "actor_id": self.actor_id,
             "payload": self.payload,
         }
+
+
+class AgentSignal(StrEnum):
+    """执行器返回给 Hub 的轻量语义信号。"""
+
+    FINISH = "finish"
+    CONTINUE = "continue"
+    ERROR = "error"
+
+
+@dataclass(frozen=True)
+class AgentResult(Generic[T_co]):
+    """执行器的结构化返回值。"""
+
+    data: T_co
+    signal: AgentSignal = AgentSignal.FINISH
+    metadata: dict[str, object] = field(default_factory=dict)
+
+
+CustomExecutionReturn: TypeAlias = AgentResult[object] | None
+HubRouteReturn: TypeAlias = AgentResult[object] | None
+
 
 ModelExecutionOutput: TypeAlias = ModelResponse
 

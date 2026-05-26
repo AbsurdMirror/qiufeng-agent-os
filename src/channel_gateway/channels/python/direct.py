@@ -78,7 +78,7 @@ class DirectChannel(IChannel):
         """
         手动注入一个文本事件并返回捕获到的回复。
         
-        此方法是同步的，会阻塞直到业务逻辑执行完成（依赖 SimpleOrchestrator.execute 的同步特性）。
+        此方法是同步的，会阻塞直到当前编排入口完成一次完整处理。
         """
         if self._on_event is None:
             raise RuntimeError("DirectChannel 尚未运行，请先调用 run()")

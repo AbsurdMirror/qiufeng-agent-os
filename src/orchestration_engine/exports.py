@@ -5,9 +5,9 @@ from src.observability_hub.exports import ObservabilityHubExports
 from src.skill_hub.exports import SkillHubExports
 from src.channel_gateway.exports import ChannelGatewayExports
 from src.model_provider.exports import ModelProviderExports
-from .contracts import CustomExecutionHandler
+from .core.hub import OrchestrationHub
+from .contracts import CustomExecutionHandler, HubRouteHandler
 from .context.execution_context import ExecutionContext
-from .runtime.base_orchestrator import BaseOrchestrator
 
 
 @dataclass(frozen=True)
@@ -25,18 +25,26 @@ class OrchestrationEngineExports:
     channel_gateway: ChannelGatewayExports
     model_provider: ModelProviderExports
     execution_context: ExecutionContext
-    orchestrator: BaseOrchestrator
+    hub: OrchestrationHub
 
     def register_handler(self, handler: CustomExecutionHandler) -> None:
         """
-        注册自定义执行处理器。
+        兼容旧接口：注册 default_logic 执行器。
         
         @param handler: 实现了 CustomExecutionHandler 接口的处理器实例。
         """
-        self.orchestrator.register_handler(handler)
+        self.hub.register_logic_handler("default_logic", handler)
+
+    def register_logic_handler(self, logic_id: str, handler: CustomExecutionHandler) -> None:
+        """注册指定 logic_id 的执行器。"""
+        self.hub.register_logic_handler(logic_id, handler)
+
+    def register_route_handler(self, handler: HubRouteHandler) -> None:
+        """注册 Hub 路由函数。"""
+        self.hub.register_route_handler(handler)
 
     def run(self) -> None:
         """
         启动编排引擎，开始监听并处理事件。
         """
-        self.orchestrator.run()
+        self.hub.start()

@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
+from typing import Annotated
 
+from pydantic import Field
 from src.domain.doc_decorators import qfaos_doc
 from src.domain.context import RuntimeMemorySnapshot
 from src.domain.events import UniversalEvent
@@ -31,14 +33,23 @@ class RuntimeContext:
         memory (RuntimeMemorySnapshot): 历史记忆数据的只读视图快照。
         state (dict[str, Serializable]): 动态状态变量容器。
     """
-    trace_id: str
-    logic_id: str
-    session_id: str
-    load_context_token_count: int
-    event: UniversalEvent
-    memory: RuntimeMemorySnapshot = field(default_factory=RuntimeMemorySnapshot)
-    state: dict[str, Serializable] = field(default_factory=dict)
-    model_configs: dict[str, ModelConfig] = field(default_factory=dict)
+    trace_id: Annotated[str, Field(description="本次执行请求的全链路追踪 ID。")]
+    logic_id: Annotated[str, Field(description="当前命中的业务逻辑或执行节点标识。")]
+    session_id: Annotated[str, Field(description="当前逻辑下的会话分区键。")]
+    load_context_token_count: Annotated[int, Field(description="初始化上下文时已加载历史内容的估算 token 数。")]
+    event: Annotated[UniversalEvent, Field(description="触发本次执行的原始统一事件对象。")]
+    memory: Annotated[
+        RuntimeMemorySnapshot,
+        Field(description="当前会话已加载的记忆快照，包含历史块、增量块与系统提示。"),
+    ] = field(default_factory=RuntimeMemorySnapshot)
+    state: Annotated[
+        dict[str, Serializable],
+        Field(description="当前执行链路可读写的运行态状态字典。"),
+    ] = field(default_factory=dict)
+    model_configs: Annotated[
+        dict[str, ModelConfig],
+        Field(description="当前会话覆盖后的按模型名索引的运行时模型配置。"),
+    ] = field(default_factory=dict)
 
     def get_state(self, key: str, default: Serializable | None = None) -> Serializable | None:
         """安全地从当前上下文中读取状态变量"""

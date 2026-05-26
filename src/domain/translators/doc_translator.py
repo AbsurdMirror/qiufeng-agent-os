@@ -214,8 +214,14 @@ def _build_dataclass_fields(model_cls: type[object]) -> tuple[DocField, ...]:
         field_info = raw_field
         field_name = cast(str, getattr(field_info, "name"))
         field_type = cast(object, getattr(field_info, "type"))
+        parsed_field_type, description = _parse_description(field_type)
         field_default = cast(object, getattr(field_info, "default"))
         field_default_factory = cast(object, getattr(field_info, "default_factory"))
+        metadata_desc = ""
+        metadata = cast(dict[str, object], getattr(field_info, "metadata", {}))
+        metadata_value = metadata.get("description")
+        if isinstance(metadata_value, str):
+            metadata_desc = metadata_value.strip()
         default_repr: str | None = None
         if field_default_factory is not MISSING:
             default_repr = "<factory>"
@@ -224,8 +230,8 @@ def _build_dataclass_fields(model_cls: type[object]) -> tuple[DocField, ...]:
         fields.append(
             DocField(
                 name=field_name,
-                type_repr=_annotation_to_string(field_type),
-                description="",
+                type_repr=_annotation_to_string(parsed_field_type),
+                description=description or metadata_desc,
                 required=field_default is MISSING and field_default_factory is MISSING,
                 default_repr=default_repr,
             )

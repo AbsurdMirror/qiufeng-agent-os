@@ -4,7 +4,6 @@ from src.channel_gateway.contracts import IChannel, SyncEventHandler
 from src.domain.events import UniversalEvent
 from src.domain.responses import FeishuReplyCard, ReplyText
 from src.channel_gateway.core.nonebot_runtime import NoneBotRuntime
-from src.channel_gateway.core.session.context import SessionIdResolver, default_session_id_resolver
 import src.qfaos.config as config
 from src.observability_hub.exports import ObservabilityHubExports
 
@@ -21,12 +20,6 @@ class ChannelGatewayExports:
     active_channel: config.channel.Channel
     channel: IChannel
     nonebot2: NoneBotRuntime | None
-    session_id_resolver: SessionIdResolver = default_session_id_resolver
-
-    def register_session_id_resolver(self, resolver: SessionIdResolver):
-        """注册自定义的会话 ID 解析器。"""
-        self.session_id_resolver = resolver
-
 
     def run_channel(
         self,

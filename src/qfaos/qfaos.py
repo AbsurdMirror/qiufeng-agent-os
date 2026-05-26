@@ -5,7 +5,7 @@ from typing import Annotated, cast
 from pydantic import validate_call, Field
 
 from src.channel_gateway.core.session.context import SessionIdResolver
-from src.orchestration_engine.contracts import CustomExecutionHandler
+from src.orchestration_engine.contracts import CustomExecutionHandler, HubRouteHandler
 from src.skill_hub.primitives.core import PolicyResult
 from src.skill_hub.primitives.registry import SecurityPrimitiveManager
 from src.domain.translators.schema_translator import SchemaTranslator
@@ -20,7 +20,7 @@ from src.model_provider.contracts import RawModelProviderClient
 from src.model_provider.exports import ModelProviderExports
 from src.observability_hub.exports import ObservabilityHubExports
 from src.orchestration_engine.exports import OrchestrationEngineExports
-from src.orchestration_engine.runtime.simple_orchestrator import SimpleOrchestrator
+from src.orchestration_engine.core.hub import OrchestrationHub
 from src.skill_hub.exports import SkillHubExports
 from src.storage_memory.exports import StorageMemoryExports
 
@@ -44,7 +44,7 @@ class QFAOS:
     本类通过 Pydantic V2 的 @validate_call 提供运行时类型安全保障。
     """
 
-    orchestrator: SimpleOrchestrator
+    hub: OrchestrationHub
     model_provider: ModelProviderExports
 
     def __init__(
@@ -79,9 +79,6 @@ class QFAOS:
         from src.orchestration_engine.context.execution_context import ExecutionContext
         from src.orchestration_engine.context.state_context_manager import (
             StateContextManager,
-        )
-        from src.orchestration_engine.runtime.simple_orchestrator import (
-            SimpleOrchestrator,
         )
         from src.skill_hub.bootstrap import initialize as initialize_skill_hub
         from src.storage_memory.bootstrap import initialize as initialize_storage_memory
@@ -196,15 +193,17 @@ class QFAOS:
             observability=self.observability,
         )
 
-        # 3. 创建默认编排器 (SimpleOrchestrator)
-        self.orchestrator = SimpleOrchestrator(
+        # 3. 创建唯一编排主体 (OrchestrationHub)
+        self.hub = OrchestrationHub(
             execution_context=execution_ctx,
-            logic_id="default_logic", # 暂定
-            channel_config=channel_config,
+            channel_gateway=self.channel_gateway,
+            observability=self.observability,
+            default_logic_id="default_logic",
         )
 
         self.orchestration_engine: OrchestrationEngineExports = initialize_orchestration_engine(
-            orchestrator = self.orchestrator,
+            hub=self.hub,
+            execution_context=execution_ctx,
             skill_hub = self.skill_hub,
             storage_memory = self.storage_memory,
             observability = self.observability,
@@ -344,29 +343,95 @@ class QFAOS:
         title="custom_execute",
         group="核心类",
         order=12,
-        summary="注册用户自定义的编排执行逻辑。",
+        summary="注册默认 logic_id 的编排执行逻辑。",
+        examples=(
+            "@agent.custom_execute\nasync def execute(event, ctx):\n    session = ctx.get_session_ctx(event.logic_id, event.session_id)\n    await session.send_message(event.channel, 'hello')",
+        ),
     )
     @validate_call(config={"arbitrary_types_allowed": True})
     def custom_execute(
         self,
         func: Annotated[
             CustomExecutionHandler,
-            Field(description="用户定义的编排执行逻辑"),
+            Field(description="注册到 default_logic 的执行逻辑"),
         ],
-    ) -> None:
+    ) -> Annotated[CustomExecutionHandler, Field(description="原样返回传入的处理函数，便于装饰器链继续使用。")]:
         """
-        [推荐接口] 注册用户自定义的编排执行逻辑。
+        注册默认 `logic_id=default_logic` 的编排执行逻辑。
 
-        该函数将被编排引擎调用，用于处理接收到的渠道事件。
+        兼容旧用法：
+
+        ```python
+        @agent.custom_execute
+        async def execute(event, ctx):
+            ...
+        ```
         """
-        self.orchestration_engine.register_handler(func)
-        return
+        self.orchestration_engine.register_logic_handler("default_logic", func)
+        return func
+
+    @qfaos_doc.method(
+        id="QFAOS.custom_execute_node",
+        title="custom_execute_node",
+        group="核心类",
+        order=13,
+        summary="注册指定 logic_id 的编排执行节点。",
+        examples=(
+            "@agent.custom_execute_node('logic_a')\nasync def execute_a(event, ctx):\n    return None",
+        ),
+    )
+    @validate_call(config={"arbitrary_types_allowed": True})
+    def custom_execute_node(
+        self,
+        logic_id: Annotated[str, Field(min_length=1, description="要注册的 logic_id")],
+    ) -> Annotated[
+        Callable[[CustomExecutionHandler], CustomExecutionHandler],
+        Field(description="一个把目标函数注册到指定 logic_id 的装饰器。"),
+    ]:
+        """
+        注册指定 `logic_id` 的编排执行节点。
+
+        用法：
+
+        ```python
+        @agent.custom_execute_node("logic_a")
+        async def execute(event, ctx):
+            ...
+        ```
+        """
+        normalized_logic_id = logic_id.strip()
+        if not normalized_logic_id:
+            raise QFAInvalidConfigError("logic_id 不能为空")
+
+        def decorator(handler: CustomExecutionHandler) -> CustomExecutionHandler:
+            self.orchestration_engine.register_logic_handler(normalized_logic_id, handler)
+            return handler
+
+        return decorator
+
+    @qfaos_doc.method(
+        id="QFAOS.custom_route",
+        title="custom_route",
+        group="核心类",
+        order=14,
+        summary="注册 Hub 路由函数。",
+        examples=(
+            "@agent.custom_route\nasync def route(event, hub_ctx):\n    return await hub_ctx.run_logic(event.logic_id, event)",
+        ),
+    )
+    def custom_route(
+        self,
+        func: Annotated[HubRouteHandler, Field(description="接收 ExecutionEvent 与 HubExecutionContext 的异步路由函数")],
+    ) -> Annotated[HubRouteHandler, Field(description="原样返回传入的路由函数，便于装饰器链继续使用。")]:
+        """注册 Hub 路由函数。"""
+        self.orchestration_engine.register_route_handler(func)
+        return func
 
     @qfaos_doc.method(
         id="QFAOS.set_session_id_resolver",
         title="set_session_id_resolver",
         group="核心类",
-        order=13,
+        order=15,
         summary="注册自定义会话 ID 解析策略。",
     )
     @validate_call(config={"arbitrary_types_allowed": True})
@@ -374,11 +439,13 @@ class QFAOS:
         self,
         resolver: Annotated[
             SessionIdResolver,
-            Field(description="用于根据统一事件解析 session_id 的自定义函数"),
+            Field(description="用于根据 ExecutionEvent 解析 session_id 的自定义函数"),
         ],
     ) -> None:
         """
         注册自定义的 session_id 解析策略。
+
+        解析逻辑在 `OrchestrationHub` 中执行，输入为当前 `ExecutionEvent` 与目标 `logic_id`。
 
         使用者可通过该接口自由决定“什么范围共享同一套上下文”：
         1. 按用户共享：返回 `actor_id`
@@ -389,13 +456,13 @@ class QFAOS:
         Args:
             resolver: 自定义的 session_id 解析函数。
         """
-        self.channel_gateway.register_session_id_resolver(resolver)
+        self.hub.register_session_id_resolver(resolver)
 
     @qfaos_doc.method(
         id="QFAOS.delete_actor",
         title="delete_actor",
         group="核心类",
-        order=14,
+        order=16,
         summary="删除指定逻辑 ID 的全部历史记忆数据。",
     )
     @validate_call
@@ -412,7 +479,7 @@ class QFAOS:
         id="QFAOS.delete_session",
         title="delete_session",
         group="核心类",
-        order=15,
+        order=17,
         summary="删除指定逻辑 ID 与会话 ID 对应的历史记录。",
     )
     @validate_call
@@ -437,7 +504,7 @@ class QFAOS:
         id="QFAOS.run",
         title="run",
         group="核心类",
-        order=16,
+        order=18,
         summary="启动 QFAOS 编排引擎。",
     )
     def run(self) -> Annotated[None, Field(description="无返回值；调用后阻塞运行编排引擎")]:
@@ -450,7 +517,7 @@ class QFAOS:
         id="QFAOS.send_req",
         title="send_req",
         group="核心类",
-        order=17,
+        order=19,
         summary="通过 Python 代码直接向 Agent 发送请求（仅限 Python 渠道）。",
     )
     @validate_call
