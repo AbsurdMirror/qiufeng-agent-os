@@ -8,6 +8,8 @@
   - `QFAOS`: `src.qfaos.qfaos.QFAOS`
   - `register_security_primitive`: `src.qfaos.qfaos.QFAOS.register_security_primitive`
   - `custom_execute`: `src.qfaos.qfaos.QFAOS.custom_execute`
+  - `custom_execute_node`: `src.qfaos.qfaos.QFAOS.custom_execute_node`
+  - `custom_route`: `src.qfaos.qfaos.QFAOS.custom_route`
   - `set_session_id_resolver`: `src.qfaos.qfaos.QFAOS.set_session_id_resolver`
   - `delete_actor`: `src.qfaos.qfaos.QFAOS.delete_actor`
   - `delete_session`: `src.qfaos.qfaos.QFAOS.delete_session`
@@ -15,12 +17,28 @@
   - `send_req`: `src.qfaos.qfaos.QFAOS.send_req`
 - [执行上下文](./03_执行上下文.md)
   - `SessionExecutionContext`: `src.orchestration_engine.context.execution_context.SessionExecutionContext`
+  - `get_history_blocks`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.get_history_blocks`
+  - `append_context_block`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.append_context_block`
+  - `delete_blocks_after`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.delete_blocks_after`
+  - `set_system_prompt`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.set_system_prompt`
+  - `clear_history`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.clear_history`
+  - `persist_memory`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.persist_memory`
   - `set_model_config`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.set_model_config`
   - `model_ask`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.model_ask`
+  - `call_pytool`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.call_pytool`
   - `send_message`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.send_message`
   - `ExecutionContext`: `src.orchestration_engine.context.execution_context.ExecutionContext`
-  - `get_session_ctx`: `src.orchestration_engine.context.execution_context.ExecutionContext.get_session_ctx`
+  - `send_feishu_card_message`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.send_feishu_card_message`
+  - `download_image`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.download_image`
+  - `record`: `src.orchestration_engine.context.execution_context.SessionExecutionContext.record`
+  - `HubExecutionContext`: `src.orchestration_engine.context.hub_execution_context.HubExecutionContext`
+  - `run_logic`: `src.orchestration_engine.context.hub_execution_context.HubExecutionContext.run_logic`
+  - `load_runtime_context`: `src.orchestration_engine.context.hub_execution_context.HubExecutionContext.load_runtime_context`
+  - `execute_loaded`: `src.orchestration_engine.context.hub_execution_context.HubExecutionContext.execute_loaded`
+  - `persist_runtime_context`: `src.orchestration_engine.context.hub_execution_context.HubExecutionContext.persist_runtime_context`
+  - `get_session_ctx`: `src.orchestration_engine.context.hub_execution_context.HubExecutionContext.get_session_ctx`
   - `RuntimeContext`: `src.orchestration_engine.context.runtime_context.RuntimeContext`
+  - `get_session_ctx`: `src.orchestration_engine.context.execution_context.ExecutionContext.get_session_ctx`
 - [配置类](./04_配置类.md)
   - `QFAConfig`: `src.qfaos.config.QFAConfig`
   - `Config.channel.HTTP`: `src.qfaos.config.channel.http.HTTP`
@@ -39,6 +57,8 @@
   - `Config.model.openai_sdk.OpenaiSdkDeepseekNamedToolChoiceConfig`: `src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekNamedToolChoiceConfig`
   - `Config.model.openai_sdk.OpenaiSdkDeepseekConfig`: `src.qfaos.config.model.openai_sdk.OpenaiSdkDeepseekConfig`
   - `Config.model.openai_sdk.DeepSeekClient`: `src.qfaos.config.model.openai_sdk.DeepSeekClient`
+  - `Config.model.openai_sdk.OpenaiSdkMinimaxConfig`: `src.qfaos.config.model.openai_sdk.OpenaiSdkMinimaxConfig`
+  - `Config.model.openai_sdk.MiniMaxClient`: `src.qfaos.config.model.openai_sdk.MiniMaxClient`
   - `Config.memory.Memory`: `src.qfaos.config.memory.backend.Memory`
   - `Config.observability.Jsonl`: `src.qfaos.config.observability.jsonl.Jsonl`
   - `Config.tools.Pytool`: `src.qfaos.config.tools.pytool.Pytool`
