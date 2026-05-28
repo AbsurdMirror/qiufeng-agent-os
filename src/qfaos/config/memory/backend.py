@@ -43,6 +43,13 @@ class Memory(BaseModel):
             description="JSONL 存储目录；当 backend 为 jsonl 或自动降级到 jsonl 时使用",
         ),
     ] = ".storage"
+    cold_memory_path: Annotated[
+        str,
+        Field(
+            default=".storage/cold_memory.db",
+            description="冷记忆（SQLite）存储路径",
+        ),
+    ] = ".storage/cold_memory.db"
     load_context_token_count: Annotated[
         int,
         Field(
