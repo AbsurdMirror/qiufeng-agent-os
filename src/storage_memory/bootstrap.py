@@ -19,7 +19,7 @@ def initialize(
 
     # 1. 初始化各存储层级后端
     store = create_store(config=memory_config)
-    cold_store = SQLiteColdMemory()
+    cold_store = SQLiteColdMemory(db_path=memory_config.cold_memory_path)
 
     # 2. 实例化统一管理调度器
     manager = StorageMemoryManager(
