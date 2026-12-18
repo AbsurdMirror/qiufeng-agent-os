@@ -1,0 +1,166 @@
+{
+  "vudovn": {
+    "url": "https://github.com/vudovn/antigravity-kit/tree/549ba3dc2eb1d40fccb5b6d792eba4101c80cd69",
+    "files": {
+      ".agents/skills/api-patterns/SKILL.md": ".agents/skills/api-patterns/SKILL.md",
+      ".agents/skills/api-patterns/api-style.md": ".agents/skills/api-patterns/api-style.md",
+      ".agents/skills/api-patterns/auth.md": ".agents/skills/api-patterns/auth.md",
+      ".agents/skills/api-patterns/documentation.md": ".agents/skills/api-patterns/documentation.md",
+      ".agents/skills/api-patterns/graphql.md": ".agents/skills/api-patterns/graphql.md",
+      ".agents/skills/api-patterns/rate-limiting.md": ".agents/skills/api-patterns/rate-limiting.md",
+      ".agents/skills/api-patterns/response.md": ".agents/skills/api-patterns/response.md",
+      ".agents/skills/api-patterns/rest.md": ".agents/skills/api-patterns/rest.md",
+      ".agents/skills/api-patterns/security-testing.md": ".agents/skills/api-patterns/security-testing.md",
+      ".agents/skills/api-patterns/trpc.md": ".agents/skills/api-patterns/trpc.md",
+      ".agents/skills/api-patterns/versioning.md": ".agents/skills/api-patterns/versioning.md",
+      ".agents/skills/architecture/SKILL.md": ".agents/skills/architecture/SKILL.md",
+      ".agents/skills/architecture/context-discovery.md": ".agents/skills/architecture/context-discovery.md",
+      ".agents/skills/architecture/examples.md": ".agents/skills/architecture/examples.md",
+      ".agents/skills/architecture/pattern-selection.md": ".agents/skills/architecture/pattern-selection.md",
+      ".agents/skills/architecture/patterns-reference.md": ".agents/skills/architecture/patterns-reference.md",
+      ".agents/skills/architecture/trade-off-analysis.md": ".agents/skills/architecture/trade-off-analysis.md",
+      ".agents/skills/context-compression/SKILL.md": ".agents/skills/context-compression/SKILL.md",
+      ".agents/skills/database-design/SKILL.md": ".agents/skills/database-design/SKILL.md",
+      ".agents/skills/database-design/database-selection.md": ".agents/skills/database-design/database-selection.md",
+      ".agents/skills/database-design/indexing.md": ".agents/skills/database-design/indexing.md",
+      ".agents/skills/database-design/migrations.md": ".agents/skills/database-design/migrations.md",
+      ".agents/skills/database-design/optimization.md": ".agents/skills/database-design/optimization.md",
+      ".agents/skills/database-design/orm-selection.md": ".agents/skills/database-design/orm-selection.md",
+      ".agents/skills/database-design/schema-design.md": ".agents/skills/database-design/schema-design.md",
+      ".agents/skills/design-spec/SKILL.md": ".agents/skills/design-spec/SKILL.md",
+      ".agents/skills/design-spec/collection.md": ".agents/skills/design-spec/collection.md",
+      ".agents/skills/2d-games/SKILL.md": ".agents/skills/game-development/2d-games/SKILL.md",
+      ".agents/skills/game-art/SKILL.md": ".agents/skills/game-development/game-art/SKILL.md",
+      ".agents/skills/game-design/SKILL.md": ".agents/skills/game-development/game-design/SKILL.md",
+      ".agents/skills/multiplayer/SKILL.md": ".agents/skills/game-development/multiplayer/SKILL.md",
+      ".agents/skills/web-games/SKILL.md": ".agents/skills/game-development/web-games/SKILL.md",
+      ".agents/skills/plan-writing/SKILL.md": ".agents/skills/plan-writing/SKILL.md",
+      "knowledge/licenses/vudovn.LICENSE": "LICENSE"
+    }
+  },
+  "vuejs-ai": {
+    "url": "https://github.com/vuejs-ai/skills/tree/198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+    "files": {
+      "knowledge/licenses/vuejs-ai.LICENSE": "LICENSE",
+      ".agents/skills/vue-best-practices/SKILL.md": "skills/vue-best-practices/SKILL.md",
+      ".agents/skills/vue-best-practices/references/animation-class-based-technique.md": "skills/vue-best-practices/references/animation-class-based-technique.md",
+      ".agents/skills/vue-best-practices/references/animation-state-driven-technique.md": "skills/vue-best-practices/references/animation-state-driven-technique.md",
+      ".agents/skills/vue-best-practices/references/component-async.md": "skills/vue-best-practices/references/component-async.md",
+      ".agents/skills/vue-best-practices/references/component-data-flow.md": "skills/vue-best-practices/references/component-data-flow.md",
+      ".agents/skills/vue-best-practices/references/component-fallthrough-attrs.md": "skills/vue-best-practices/references/component-fallthrough-attrs.md",
+      ".agents/skills/vue-best-practices/references/component-keep-alive.md": "skills/vue-best-practices/references/component-keep-alive.md",
+      ".agents/skills/vue-best-practices/references/component-slots.md": "skills/vue-best-practices/references/component-slots.md",
+      ".agents/skills/vue-best-practices/references/component-suspense.md": "skills/vue-best-practices/references/component-suspense.md",
+      ".agents/skills/vue-best-practices/references/component-teleport.md": "skills/vue-best-practices/references/component-teleport.md",
+      ".agents/skills/vue-best-practices/references/component-transition-group.md": "skills/vue-best-practices/references/component-transition-group.md",
+      ".agents/skills/vue-best-practices/references/component-transition.md": "skills/vue-best-practices/references/component-transition.md",
+      ".agents/skills/vue-best-practices/references/composables.md": "skills/vue-best-practices/references/composables.md",
+      ".agents/skills/vue-best-practices/references/directives.md": "skills/vue-best-practices/references/directives.md",
+      ".agents/skills/vue-best-practices/references/perf-avoid-component-abstraction-in-lists.md": "skills/vue-best-practices/references/perf-avoid-component-abstraction-in-lists.md",
+      ".agents/skills/vue-best-practices/references/perf-v-once-v-memo-directives.md": "skills/vue-best-practices/references/perf-v-once-v-memo-directives.md",
+      ".agents/skills/vue-best-practices/references/perf-virtualize-large-lists.md": "skills/vue-best-practices/references/perf-virtualize-large-lists.md",
+      ".agents/skills/vue-best-practices/references/plugins.md": "skills/vue-best-practices/references/plugins.md",
+      ".agents/skills/vue-best-practices/references/reactivity.md": "skills/vue-best-practices/references/reactivity.md",
+      ".agents/skills/vue-best-practices/references/render-functions.md": "skills/vue-best-practices/references/render-functions.md",
+      ".agents/skills/vue-best-practices/references/sfc.md": "skills/vue-best-practices/references/sfc.md",
+      ".agents/skills/vue-best-practices/references/state-management.md": "skills/vue-best-practices/references/state-management.md",
+      ".agents/skills/vue-best-practices/references/updated-hook-performance.md": "skills/vue-best-practices/references/updated-hook-performance.md",
+      ".agents/skills/vue-pinia-best-practices/SKILL.md": "skills/vue-pinia-best-practices/SKILL.md",
+      ".agents/skills/vue-pinia-best-practices/reference/pinia-no-active-pinia-error.md": "skills/vue-pinia-best-practices/reference/pinia-no-active-pinia-error.md",
+      ".agents/skills/vue-pinia-best-practices/reference/pinia-setup-store-return-all-state.md": "skills/vue-pinia-best-practices/reference/pinia-setup-store-return-all-state.md",
+      ".agents/skills/vue-pinia-best-practices/reference/pinia-store-destructuring-breaks-reactivity.md": "skills/vue-pinia-best-practices/reference/pinia-store-destructuring-breaks-reactivity.md",
+      ".agents/skills/vue-pinia-best-practices/reference/state-url-for-ephemeral-filters.md": "skills/vue-pinia-best-practices/reference/state-url-for-ephemeral-filters.md",
+      ".agents/skills/vue-pinia-best-practices/reference/state-use-pinia-for-large-apps.md": "skills/vue-pinia-best-practices/reference/state-use-pinia-for-large-apps.md",
+      ".agents/skills/vue-pinia-best-practices/reference/store-method-binding-parentheses.md": "skills/vue-pinia-best-practices/reference/store-method-binding-parentheses.md",
+      ".agents/skills/vue-testing-best-practices/SKILL.md": "skills/vue-testing-best-practices/SKILL.md",
+      ".agents/skills/vue-testing-best-practices/reference/async-component-testing.md": "skills/vue-testing-best-practices/reference/async-component-testing.md",
+      ".agents/skills/vue-testing-best-practices/reference/teleport-testing-complexity.md": "skills/vue-testing-best-practices/reference/teleport-testing-complexity.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-async-await-flushpromises.md": "skills/vue-testing-best-practices/reference/testing-async-await-flushpromises.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-browser-vs-node-runners.md": "skills/vue-testing-best-practices/reference/testing-browser-vs-node-runners.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-component-blackbox-approach.md": "skills/vue-testing-best-practices/reference/testing-component-blackbox-approach.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-composables-helper-wrapper.md": "skills/vue-testing-best-practices/reference/testing-composables-helper-wrapper.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-e2e-playwright-recommended.md": "skills/vue-testing-best-practices/reference/testing-e2e-playwright-recommended.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-no-snapshot-only.md": "skills/vue-testing-best-practices/reference/testing-no-snapshot-only.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-pinia-store-setup.md": "skills/vue-testing-best-practices/reference/testing-pinia-store-setup.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-suspense-async-components.md": "skills/vue-testing-best-practices/reference/testing-suspense-async-components.md",
+      ".agents/skills/vue-testing-best-practices/reference/testing-vitest-recommended-for-vue.md": "skills/vue-testing-best-practices/reference/testing-vitest-recommended-for-vue.md"
+    }
+  },
+  "obra": {
+    "url": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195",
+    "files": {
+      "knowledge/licenses/obra.LICENSE": "LICENSE",
+      ".agents/skills/systematic-debugging/SKILL.md": "skills/systematic-debugging/SKILL.md",
+      ".agents/skills/systematic-debugging/condition-based-waiting.md": "skills/systematic-debugging/condition-based-waiting.md",
+      ".agents/skills/systematic-debugging/defense-in-depth.md": "skills/systematic-debugging/defense-in-depth.md",
+      ".agents/skills/systematic-debugging/root-cause-tracing.md": "skills/systematic-debugging/root-cause-tracing.md",
+      ".agents/skills/test-driven-development/SKILL.md": "skills/test-driven-development/SKILL.md",
+      ".agents/skills/test-driven-development/writing-good-tests.md": "skills/test-driven-development/writing-good-tests.md",
+      ".agents/skills/verification-before-completion/SKILL.md": "skills/verification-before-completion/SKILL.md"
+    }
+  },
+  "nextlevelbuilder": {
+    "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/33026f90ac8b5f9953d8e4c8c33c7c695b072d1e",
+    "files": {
+      "knowledge/licenses/nextlevelbuilder.LICENSE": "LICENSE",
+      "knowledge/ui/app-interface.csv": "src/ui-ux-pro-max/data/app-interface.csv",
+      "knowledge/ui/charts.csv": "src/ui-ux-pro-max/data/charts.csv",
+      "knowledge/ui/colors.csv": "src/ui-ux-pro-max/data/colors.csv",
+      "knowledge/ui/icons.csv": "src/ui-ux-pro-max/data/icons.csv",
+      "knowledge/ui/motion.csv": "src/ui-ux-pro-max/data/motion.csv",
+      "knowledge/ui/products.csv": "src/ui-ux-pro-max/data/products.csv",
+      "knowledge/ui/stacks/vue.csv": "src/ui-ux-pro-max/data/stacks/vue.csv",
+      "knowledge/ui/styles.csv": "src/ui-ux-pro-max/data/styles.csv",
+      "knowledge/ui/typography.csv": "src/ui-ux-pro-max/data/typography.csv",
+      "knowledge/ui/ux-guidelines.csv": "src/ui-ux-pro-max/data/ux-guidelines.csv"
+    }
+  },
+  "pbakaus": {
+    "url": "https://github.com/pbakaus/impeccable/tree/e27f603ee6259fd7a7bc1429b9006a1bb3f16bca",
+    "files": {
+      "knowledge/impeccable/adapt.md": ".agents/skills/impeccable/reference/adapt.md",
+      "knowledge/impeccable/animate.md": ".agents/skills/impeccable/reference/animate.md",
+      "knowledge/impeccable/audit.md": ".agents/skills/impeccable/reference/audit.md",
+      "knowledge/impeccable/clarify.md": ".agents/skills/impeccable/reference/clarify.md",
+      "knowledge/impeccable/craft-floor.md": ".agents/skills/impeccable/reference/craft-floor.md",
+      "knowledge/impeccable/critique-rubric.md": ".agents/skills/impeccable/reference/critique-rubric.md",
+      "knowledge/impeccable/harden.md": ".agents/skills/impeccable/reference/harden.md",
+      "knowledge/impeccable/new-work.md": ".agents/skills/impeccable/reference/new-work.md",
+      "knowledge/impeccable/polish.md": ".agents/skills/impeccable/reference/polish.md",
+      "knowledge/licenses/pbakaus.LICENSE": "LICENSE"
+    }
+  },
+  "studio": {
+    "url": "https://github.com/Donchitos/Claude-Code-Game-Studios/tree/abc0de79d6ceb0b5d7aa693945849b3937afbe6a",
+    "files": {
+      "knowledge/licenses/Donchitos.LICENSE": "LICENSE",
+      "knowledge/studio/art-bible.md": ".claude/docs/templates/art-bible.md",
+      "knowledge/studio/economy-model.md": ".claude/docs/templates/economy-model.md",
+      "knowledge/studio/difficulty-curve.md": ".claude/docs/templates/difficulty-curve.md",
+      "knowledge/studio/hud-design.md": ".claude/docs/templates/hud-design.md",
+      "knowledge/studio/player-journey.md": ".claude/docs/templates/player-journey.md",
+      "knowledge/studio/post-mortem.md": ".claude/docs/templates/post-mortem.md",
+      "knowledge/studio/incident-response.md": ".claude/docs/templates/incident-response.md",
+      "knowledge/studio/soak-test-protocol.md": ".claude/docs/templates/soak-test-protocol.md",
+      "knowledge/studio/sprint-plan.md": ".claude/docs/templates/sprint-plan.md",
+      "knowledge/studio/session-state.md": ".claude/docs/templates/session-state.md",
+      "knowledge/studio/quick-design-change.md": ".claude/docs/templates/quick-design-change.md",
+      "knowledge/studio/test-evidence.md": ".claude/docs/templates/test-evidence.md",
+      "knowledge/studio/faction-design.md": ".claude/docs/templates/faction-design.md",
+      "knowledge/studio/level-design-document.md": ".claude/docs/templates/level-design-document.md"
+    }
+  },
+  "ai-sdk": {
+    "url": "https://www.npmjs.com/package/ai/v/7.1.14",
+    "files": {
+      ".agents/skills/ai-sdk/SKILL.md": "skills/ai-sdk/SKILL.md",
+      "knowledge/licenses/vercel-ai.LICENSE": "LICENSE"
+    }
+  },
+  "frontier-notes": {
+    "files": {
+      "knowledge/agents/research.md": "Frontier research notes with inline citations",
+      "knowledge/agents/lessons.md": "Frontier independent review"
+    }
+  }
+}

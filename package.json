@@ -1,0 +1,54 @@
+{
+  "name": "frontier",
+  "version": "0.0.1",
+  "description": "",
+  "scripts": {
+    "test": "tsc --noEmit && node --test tests/*.test.ts",
+    "context": "node src/context.ts",
+    "mcp": "node src/mcp.ts",
+    "doctor": "node src/doctor.ts",
+    "kb": "node src/tools.ts search",
+    "impact": "node src/tools.ts impact",
+    "check-tools": "node src/tools.ts",
+    "install-browser": "PLAYWRIGHT_BROWSERS_PATH=.local/pw playwright install firefox",
+    "lab": "node lab/run.ts",
+    "handoff": "node lab/handoff.ts",
+    "recall": "node lab/handoff.ts recall",
+    "refs": "node lab/handoff.ts refs",
+    "health": "node lab/watch.ts",
+    "watch-health": "node lab/watch.ts --watch",
+    "maintain": "node ops/maintain.ts",
+    "checkpoint": "node ops/checkpoint.ts",
+    "continuity": "node ops/continuity.ts",
+    "social": "node lab/social.ts",
+    "retro": "node lab/retro.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=24.12"
+  },
+  "private": true,
+  "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@iconify-json/pixelarticons": "1.2.10",
+    "@modelcontextprotocol/server-memory": "2.2.4",
+    "@playwright/mcp": "0.0.88",
+    "@resvg/resvg-js": "2.6.2",
+    "@upstash/context7-mcp": "4.9.14",
+    "ai": "7.1.14",
+    "croner": "11.2.0",
+    "fast-check": "5.0.1",
+    "gpt-tokenizer": "4.1.2",
+    "minisearch": "7.2.0",
+    "prettier": "^3.10.3",
+    "rot-js": "2.2.1",
+    "simple-statistics": "8.0.0",
+    "ts-morph": "28.0.0"
+  }
+}

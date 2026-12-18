@@ -1,0 +1,18 @@
+[mcp_servers.frontier]
+command = "node"
+args = ["src/mcp.ts"]
+
+[mcp_servers.frontier_memory]
+command = "node"
+args = ["src/memory.ts"]
+enabled_tools = ["search_nodes", "open_nodes", "read_graph"]
+
+[mcp_servers.context7]
+command = "node"
+args = ["--use-env-proxy", "node_modules/@upstash/context7-mcp/dist/index.js"]
+env_vars = ["HTTPS_PROXY", "HTTP_PROXY", "NODE_EXTRA_CA_CERTS"]
+
+[mcp_servers.frontier_ui]
+command = "node"
+args = ["src/ui.ts", "--isolated", "--headless", "--browser", "firefox", "--allowed-origins", "http://localhost:3000;http://127.0.0.1:3000", "--output-dir", ".local/browser"]
+enabled_tools = ["browser_navigate", "browser_snapshot", "browser_take_screenshot", "browser_resize", "browser_click", "browser_console_messages", "browser_press_key", "browser_wait_for", "browser_close"]

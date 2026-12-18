@@ -1,0 +1,4 @@
+{"id":"R1","kind":"requirement","note":"示例：每轮各执行一个动作。"}
+{"id":"R3","kind":"requirement","note":"示例：公平分配采集机会。"}
+{"id":"T1","kind":"task","note":"示例：单人采集。"}
+{"id":"T3","kind":"task","note":"示例：多人采集。","links":["R3"],"replaces":"T1"}
