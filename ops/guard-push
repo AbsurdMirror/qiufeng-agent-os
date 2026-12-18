@@ -1,0 +1,16 @@
+#!/bin/sh
+# Installed as a standalone copy inside the publishing clone's Git metadata.
+set -eu
+deny() { echo "Frontier: push refused ($1)" >&2; exit 1; }
+ref=refs/heads/frontier
+test "$1" = origin || deny remote
+test "$2" = 'https://github.com/AbsurdMirror/qiufeng-agent-os.git' || deny destination
+test "$(git symbolic-ref -q HEAD)" = "$ref" || deny checkout
+tip=$(git rev-parse --verify "$ref")
+git merge-base --is-ancestor d4dfe9256a2c8f917df0649b0af3f2c909c3a057 "$tip" || deny lineage
+while read -r src new dst old extra; do
+  test "$src" = "$ref" && test "$dst" = "$ref" && test "$new" = "$tip" && test -z "$extra" || deny ref
+  test "$old" != 0000000000000000000000000000000000000000 || deny creation
+  git merge-base --is-ancestor "$old" "$new" || deny history
+  test -z "$(git rev-list --merges --max-count=1 "$old..$new")" || deny merge
+done

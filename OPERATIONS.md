@@ -23,3 +23,17 @@ npm run checkpoint -- 数据库路径 只读打开一个已有 SQLite 库，在�
 每次维护都重新导出当前 HEAD、所有本地分支和标签，先恢复到临时镜像，运行 git fsck --full --strict，核对引用列表后原子替换同一提交的备份。若需保留历史标签集合，请把备份另存为不可变版本。SQLite 入口拒绝没有业务表的输入，应用级校验仍取决于实际游戏存档格式。
 
 仓库内 .github/workflows/ci.yml 配置了只读测试工作流，使用 Node 24 和锁文件，不接入玩家密钥。公开备份仅推送至独立的 frontier 分支。不要直接推送本地 main 或私有提交历史。只导出审核过的项目文件，保留示例日志，排除密钥与存档。恢复时在新目录克隆该分支，用 git switch --detach <提交号> 检查目标版本，在本地测试通过后用新增提交恢复所需内容，保留后续历史。裸仓库恢复可使用 git clone --mirror 备份文件 新目录，再从镜像检出所需分支。
+
+## Frontier 推送保护
+
+保护按本地 Git 副本安装。新克隆不会继承 .git/hooks。在独立的全历史发布副本中运行以下命令。
+
+    git clone --single-branch --no-tags --branch frontier https://github.com/AbsurdMirror/qiufeng-agent-os.git frontier-release
+    cd frontier-release
+    node ops/install-guard.ts publish
+
+普通开发库或验证副本在仓库根运行 node ops/install-guard.ts block。安装器仅写本地配置与独立钩子，遇到其他钩子即停止。所有受保护副本禁用未指定引用的默认推送。发布副本仅允许从当前 frontier 分支向指定 origin 的同名分支推送已存在历史的线性后继。推送前核对 git diff origin/frontier..HEAD。发布命令如下。
+
+    git push origin refs/heads/frontier:refs/heads/frontier
+
+用 node --test tests/guard.test.ts 在临时裸仓库验证拒绝规则。不向真实其他分支试写。远端规则和用户的其他项目不变。GitHub API、网页、未安装钩子的副本或有能力跳过或修改钩子的执行者不受此限制。需要强制身份隔离时应采用单独仓库及仅能写该仓库的凭据。
